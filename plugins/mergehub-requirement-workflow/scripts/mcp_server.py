@@ -654,6 +654,16 @@ def tool_record_development_artifact(arguments):
     return request_json("POST", f"{api_base_url}/api/codex/development-runs/{run_id}/artifacts", headers, payload)
 
 
+def tool_delete_development_artifact(arguments):
+    api_base_url, headers = require_runtime_credentials(arguments)
+    run_id = arguments.get("runId", arguments.get("run_id"))
+    artifact_id = arguments.get("artifactId", arguments.get("artifact_id"))
+    for name, value in (("runId", run_id), ("artifactId", artifact_id)):
+        if type(value) is not int or value <= 0:
+            raise ValueError(f"{name} must be a positive integer.")
+    return request_json("DELETE", f"{api_base_url}/api/codex/development-runs/{run_id}/artifacts/{artifact_id}", headers)
+
+
 def tool_submit_development_self_test(arguments):
     api_base_url, headers = require_runtime_credentials(arguments)
     task_id = arguments.get("taskId") or arguments.get("task_id")
@@ -952,7 +962,7 @@ TOOLS = {
         },
     },
     "record_development_artifact": {
-        "description": "Record a complete development artifact for a MergeHub Codex run. For every changed artifact, artifactContent must contain the full deliverable text, never only a summary, excerpt, diff, ellipsis, or external URL. Human-readable guides, API docs, deployment instructions, test reports, and migration notes must use complete GitHub-Flavored Markdown with MARKDOWN or a *_DOC/*_GUIDE artifact type; SQL, JSON, YAML, XML, properties, and CSV must remain in their complete native format.",
+        "description": "Record a complete development artifact for a MergeHub Codex run. First get_requirement_task to inspect existing artifacts. When updating one, prepare the complete new content, identify the exact old artifact id and its developmentRunId in this task, then delete_development_artifact and record the replacement only after deletion succeeds. Stop on deletion failure or uncertain outcome; do not blindly upload or delete same-named artifacts from other tasks. Skip unchanged artifacts. For every changed artifact, artifactContent must contain the full deliverable text, never only a summary, excerpt, diff, ellipsis, or external URL. Human-readable guides, API docs, deployment instructions, test reports, and migration notes must use complete GitHub-Flavored Markdown with MARKDOWN or a *_DOC/*_GUIDE artifact type; SQL, JSON, YAML, XML, properties, and CSV must remain in their complete native format.",
         "handler": tool_record_development_artifact,
         "schema": {
             "type": "object",
@@ -970,6 +980,21 @@ TOOLS = {
                 "environment": {"type": "string"},
             },
             "required": ["apiBaseUrl", "tokenValue", "runId", "artifactType", "artifactName"],
+        },
+    },
+    "delete_development_artifact": {
+        "description": "Delete one existing artifact from its exact MergeHub Codex development run. First get_requirement_task and verify the artifact id, developmentRunId, and task ownership; never assume the latest run owns it or select only by name across tasks. For an update, prepare the complete new content before deleting, then record_development_artifact only after deletion succeeds. HTTP 204 with no body is success. On failure or uncertain outcome, stop and inspect the task before retrying; do not blindly upload, repeat deletion, or delete other same-named artifacts. Skip unchanged artifacts. Requires requirement:artifact:write and the current task assignee; admin does not bypass task ownership.",
+        "handler": tool_delete_development_artifact,
+        "schema": {
+            "type": "object",
+            "properties": {
+                "apiBaseUrl": {"type": "string"},
+                "tokenName": {"type": "string", "default": "satoken"},
+                "tokenValue": {"type": "string"},
+                "runId": {"type": "integer", "minimum": 1, "description": "The old artifact's developmentRunId returned by get_requirement_task; may differ from the latest development run."},
+                "artifactId": {"type": "integer", "minimum": 1, "description": "The exact artifact id verified in the current task's artifacts."},
+            },
+            "required": ["apiBaseUrl", "tokenValue", "runId", "artifactId"],
         },
     },
     "submit_development_self_test": {

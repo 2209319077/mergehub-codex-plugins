@@ -44,15 +44,23 @@ Requirement-task tools are also available in this plugin:
    In that override path, the tool returns a direct-development context instead of creating a MergeHub development run.
 6. `sync_development_progress`: update development-run progress. `runStatus=completed` does not complete the task.
 7. `record_development_commit`: upload a commit; pass `requirementNo` to locally verify the commit message carries the requirement number.
-8. `record_development_artifact`: upload SQL, config, XXL-JOB, feature flag, or other delivery artifacts. For every changed artifact, pass the complete deliverable text in `artifactContent`; never replace it with a summary, excerpt, diff, ellipsis, or external URL.
-9. `submit_development_self_test`: submit the developer self-test result for the task.
-10. `mark_development_done`: after a passed self-test, mark the development task done and let MergeHub notify testers when all development tasks are done.
+8. `record_development_artifact`: upload SQL, config, XXL-JOB, feature flag, or other delivery artifacts. Inspect existing task artifacts first; when updating an artifact, delete the exact old artifact successfully before uploading its replacement, and skip unchanged content. For every changed artifact, pass the complete deliverable text in `artifactContent`; never replace it with a summary, excerpt, diff, ellipsis, or external URL.
+9. `delete_development_artifact`: delete one artifact using its exact `artifactId` and its own `developmentRunId` as `runId`. HTTP 204 with an empty body is success. Requires `requirement:artifact:write` and the current task assignee; admin does not bypass task ownership.
+10. `submit_development_self_test`: submit the developer self-test result for the task.
+11. `mark_development_done`: after a passed self-test, mark the development task done and let MergeHub notify testers when all development tasks are done.
 
 Before drafting or resubmitting an implementation plan, call `get_requirement_document` and use the latest MergeHub requirement description and document URL as input. If the returned `documentUrl` points to an external DingTalk document whose body is not synced into MergeHub, state that only the in-platform description and external URL were available.
 
 To finish a development task, first sync final progress, record required commits and artifacts, submit a self-test with `result=passed`, then call `mark_development_done`. Do not treat a completed development run as task completion.
 
 ## Artifact Content
+
+For artifact updates, **delete the old artifact, then upload the complete new artifact**:
+
+1. Call `get_requirement_task` for the current task and inspect its `artifacts`. Identify the exact old artifact by task, file, type, project, and environment; use its `id` as `artifactId` and its `developmentRunId` as the deletion `runId`. The latest run may differ. Never delete a same-named artifact from another task or guess an ambiguous target.
+2. Read and prepare the complete new source content and upload metadata before deleting. Compare with the existing artifact; if nothing changed, do not delete or upload again.
+3. If an old artifact exists and has changed, call `delete_development_artifact` with the verified identifiers. Only after confirmed success call `record_development_artifact` with the complete new content and the intended development run for the current task. A new artifact with no old version can be uploaded directly.
+4. If deletion fails or its outcome is uncertain, stop the replacement and report the failure. Re-read the task before deciding any retry; do not blindly upload, retry deletion, or delete other same-named artifacts. If deletion succeeds but upload fails, retain the prepared content and re-read the task. Report the replacement as missing only after confirming it was not created; an upload timeout means its outcome is uncertain. Retry only the missing upload after verification, and never delete the old artifact again.
 
 Before calling `record_development_artifact`, read the complete source artifact and upload its full deliverable content in `artifactContent`, preserving executable statements, configuration keys, ordering, and formatting needed to apply or review it.
 

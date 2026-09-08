@@ -1,5 +1,9 @@
+import contextlib
+import http.server
 import importlib.util
+import io
 import pathlib
+import threading
 import unittest
 
 
@@ -355,6 +359,126 @@ class RequirementToolTests(unittest.TestCase):
         self.assertEqual(calls, [
             ("GET", "http://127.0.0.1:8080/api/codex/requirements/REQ000003/document", {"satoken": "token-1"}, None),
         ])
+
+
+class DeleteDevelopmentArtifactToolTests(unittest.TestCase):
+    def setUp(self):
+        self.requests = []
+        self.response_status = 204
+        test_case = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def handle_request(self):
+                length = int(self.headers.get("Content-Length", "0"))
+                test_case.requests.append({
+                    "method": self.command,
+                    "path": self.path,
+                    "headers": self.headers,
+                    "body": self.rfile.read(length),
+                })
+                self.send_response(test_case.response_status)
+                self.end_headers()
+                if test_case.response_status != 204:
+                    self.wfile.write(b'{"message":"artifact deletion rejected"}')
+
+            do_DELETE = handle_request
+            do_POST = handle_request
+            do_GET = handle_request
+
+            def log_message(self, format, *args):
+                pass
+
+        self.http_server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.thread = threading.Thread(target=self.http_server.serve_forever, daemon=True)
+        self.thread.start()
+        self.arguments = {
+            "apiBaseUrl": f"http://127.0.0.1:{self.http_server.server_port}/",
+            "tokenValue": "test-artifact-token",
+            "runId": 19,
+            "artifactId": 73,
+        }
+
+    def tearDown(self):
+        self.http_server.shutdown()
+        self.http_server.server_close()
+        self.thread.join()
+
+    def call_delete(self, arguments=None):
+        with contextlib.redirect_stderr(io.StringIO()):
+            return server.handle_request({
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/call",
+                "params": {
+                    "name": "delete_development_artifact",
+                    "arguments": self.arguments if arguments is None else arguments,
+                },
+            })
+
+    def test_delete_tool_is_discoverable_with_required_identifiers(self):
+        response = server.handle_request({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+        tool = next((tool for tool in response["result"]["tools"]
+                     if tool["name"] == "delete_development_artifact"), None)
+
+        self.assertIsNotNone(tool)
+        self.assertEqual(set(tool["inputSchema"]["required"]),
+                         {"apiBaseUrl", "tokenValue", "runId", "artifactId"})
+        self.assertEqual(tool["inputSchema"]["properties"]["tokenName"]["default"], "satoken")
+
+    def test_delete_uses_exact_run_and_artifact_without_body_and_accepts_204(self):
+        response = self.call_delete()
+
+        self.assertNotIn("error", response)
+        self.assertEqual(response["result"]["content"], [{"type": "text", "text": "null"}])
+        self.assertEqual(len(self.requests), 1)
+        request = self.requests[0]
+        self.assertEqual(request["method"], "DELETE")
+        self.assertEqual(request["path"], "/api/codex/development-runs/19/artifacts/73")
+        self.assertEqual(request["headers"]["satoken"], "test-artifact-token")
+        self.assertIsNone(request["headers"].get("Content-Type"))
+        self.assertEqual(request["body"], b"")
+
+    def test_delete_uses_custom_token_header(self):
+        response = self.call_delete({**self.arguments, "tokenName": "X-MergeHub-Token"})
+
+        self.assertNotIn("error", response)
+        self.assertEqual(self.requests[0]["headers"]["X-MergeHub-Token"], "test-artifact-token")
+        self.assertIsNone(self.requests[0]["headers"].get("satoken"))
+
+    def test_delete_requires_runtime_credentials_and_both_identifiers_before_http(self):
+        for name in ("apiBaseUrl", "tokenValue", "runId", "artifactId"):
+            with self.subTest(name=name):
+                arguments = dict(self.arguments)
+                arguments.pop(name)
+
+                response = self.call_delete(arguments)
+
+                self.assertIn(name, response["error"]["message"])
+                self.assertEqual(response["error"]["code"], -32000)
+        self.assertEqual(self.requests, [])
+
+    def test_delete_rejects_invalid_identifiers_before_http(self):
+        for name in ("runId", "artifactId"):
+            for value in (0, -1, True, 1.5, "../73"):
+                with self.subTest(name=name, value=value):
+                    response = self.call_delete({**self.arguments, name: value})
+
+                    self.assertIn(name, response["error"]["message"])
+                    self.assertEqual(response["error"]["code"], -32000)
+        self.assertEqual(self.requests, [])
+
+    def test_delete_reports_http_failure_without_retry_or_upload(self):
+        for status in (400, 401, 403, 500):
+            with self.subTest(status=status):
+                self.response_status = status
+                self.requests.clear()
+
+                response = self.call_delete()
+
+                self.assertEqual(response["error"]["code"], -32000)
+                self.assertIn(str(status), response["error"]["message"])
+                self.assertEqual([(request["method"], request["path"]) for request in self.requests],
+                                 [("DELETE", "/api/codex/development-runs/19/artifacts/73")])
 
 
 if __name__ == "__main__":

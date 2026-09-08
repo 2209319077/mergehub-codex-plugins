@@ -1,6 +1,6 @@
 {
   "name": "mergehub-requirement-workflow",
-  "version": "0.1.0+codex.20260820101451",
+  "version": "0.1.0+codex.20260908062120",
   "description": "Operate MergeHub requirement tasks from Codex with requirement document lookup, plan approval gates, self-test completion, and structured daily work records.",
   "author": {
     "name": "MergeHub"
