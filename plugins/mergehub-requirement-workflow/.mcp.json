@@ -2,8 +2,10 @@
   "mcpServers": {
     "mergehub_requirement_workflow": {
       "command": "python3",
-      "args": ["./scripts/mcp_server.py"],
-      "cwd": ".",
+      "args": [
+        "${PLUGIN_ROOT}/scripts/mcp_server.py"
+      ],
+      "cwd": "${PLUGIN_ROOT}",
       "env_vars": [
         "MERGEHUB_REQUIREMENT_WORKFLOW_DIR",
         "MERGEHUB_API_BASE_URL",

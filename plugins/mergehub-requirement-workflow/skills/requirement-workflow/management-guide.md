@@ -1,0 +1,40 @@
+# 需求与上线单操作
+
+所有工具使用 `apiBaseUrl`、`tokenValue`，可选 `tokenName` 默认 `satoken`。地址不含 `/api`。复用用户本次会话已提供的有效凭证，凭证失效时再索取。不要把凭证写入文档、工作记录或提交。
+
+## 需求
+
+- `list_requirements`、`get_requirement(requirementId)` 查询需求和编号、状态、成员及任务。
+- `create_requirement(data)` 创建草稿，至少填写 `title`。其他字段为 `requirementType`、`description`、`documentUrl`、`priority`、`expectedReleaseAt`、`needReviewMeeting`、`members`。
+- `update_requirement(requirementId, data)` 编辑草稿或评审中的需求，先读取现有值，再合并指定字段。已发布需求调整人员用 `update_requirement_members`。
+- `update_requirement_members(requirementId, data.members)` 替换完整成员列表。成员使用 `userId`、`roleType`、可选 `roleName`，角色例如 `backend_dev`、`frontend_dev`、`testing`。先查询 `list_users` 解析真实用户 ID，保留仍需参与的成员。后端可能创建任务并通知成员。
+- `publish_requirement` 发布需求并生成任务、通知成员。`close_requirement` 关闭需求。只在用户要求相应动作时调用。
+- `list_requirement_tasks_for_requirement(requirementId)` 查询该需求下全部任务。既有 `list_requirement_tasks` 仍查询当前用户的任务。
+
+## 上线单
+
+- `list_release_orders`、`get_release_order(releaseOrderId)` 查询上线单。当前后端没有详情 GET 路由，详情工具通过列表精确匹配 ID。
+- `create_release_order(data)` 创建草稿，填写 `title`、`projectId` 或 `projectIds`，以及 `releaseBranch` 或 `branchPipelines`。创建会触发后端分支同步。
+- `update_release_order(releaseOrderId, data)` 先读取已有值再合并修改。支持后端 ReleaseOrderRequest 全部字段，包括负责人、环境、版本、时间、发布内容、配置快照和回滚原因。
+- `list_projects`、`list_project_repositories(projectId)`、`list_users`、`list_project_configs` 用于查找项目、仓库分支、负责人、配置 ID。不要猜测 ID。
+- 多仓库分支使用完整 `branchPipelines` 数组，每项可包含 `projectRepositoryId`、`projectName`、`repositoryName`、`branchName`、`pipelineUrl`。修改流水线 URL 或多分支上线单时使用该数组。
+- `list_release_order_requirements` 查询关联需求，`set_release_order_requirements(releaseOrderId, data.requirementIds)` 替换完整关联列表，空数组清空关联。先查询原关联，保留未要求移除的需求。
+- `run_release_order_code_check` 执行并保存代码检查，`get_release_order_code_check` 获取最近检查结果。
+- `submit_release_order_review` 发起钉钉审批，`mark_release_order_released` 标记已上线并可能应用配置。`admin_update_release_order_status(data.status, data.rollbackReason)` 是管理员专用状态调整，可能应用或恢复配置。只按用户明确要求调用，遵守后端权限与状态转换校验。
+- `delete_release_order` 删除指定上线单，先读取并核对目标。`export_release_order_markdown` 返回完整 Markdown 内容。
+
+## 更新与异常处理
+
+编辑工具中的 `data` 是待修改字段。省略字段保留当前值，`null` 清空可空文本，数组整体替换。日期使用 `YYYY-MM-DDTHH:mm:ss`，与服务端业务时区一致。需求与上线单没有原子 PATCH 或版本号校验，读取后更新期间并发编辑可能覆盖其他人的修改，协作时应核对最终内容。
+
+权限由后端执行，插件不会绕过权限和审批。遇到 401 更新凭证，403 核对权限，400 根据后端业务限制修正参数。创建、发布、审批、上线等请求超时后先查询实际状态，再决定是否重试，避免重复创建或重复通知。
+
+示例（同时传入当前连接凭证）
+
+```json
+{"requirementId": 42, "data": {"description": "更新后的完整需求说明"}}
+```
+
+```json
+{"data": {"title": "12 月版本发布", "projectIds": [2], "environmentType": "prod", "branchPipelines": [{"projectRepositoryId": 6, "branchName": "release/20261207", "pipelineUrl": "https://example.com/pipeline/123"}]}}
+```

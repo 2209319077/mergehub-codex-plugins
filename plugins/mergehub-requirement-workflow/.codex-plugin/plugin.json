@@ -1,15 +1,15 @@
 {
   "name": "mergehub-requirement-workflow",
-  "version": "0.1.0+codex.20260908062120",
-  "description": "Operate MergeHub requirement tasks from Codex with requirement document lookup, plan approval gates, self-test completion, and structured daily work records.",
+  "version": "0.2.0",
+  "description": "Manage MergeHub requirements, release orders, task delivery and daily work records.",
   "author": {
     "name": "MergeHub"
   },
   "skills": "./skills/",
   "interface": {
     "displayName": "MergeHub Requirement Workflow",
-    "shortDescription": "Pull tasks and requirement docs, upload plans, gate development, sync self-tests, and record work.",
-    "longDescription": "MergeHub Requirement Workflow connects Codex to MergeHub's requirement delivery loop: pull assigned requirement tasks, fetch the linked requirement description and document URL before planning, upload implementation plans, verify the latest plan is approved before creating development runs, require explicit user confirmation before direct development on an unapproved plan, sync progress, record commits and complete artifact contents with Markdown for human-readable documents and native formats for machine-applied files, submit developer self-tests, mark development tasks done after passed self-test, and keep structured Codex work records for MergeHub daily reports and SP evaluation.",
+    "shortDescription": "Manage requirements and releases, deliver tasks, and record work.",
+    "longDescription": "MergeHub Requirement Workflow connects Codex to MergeHub's requirement delivery loop: pull assigned requirement tasks, fetch the linked requirement description and document URL before planning, upload implementation plans, verify the latest plan is approved before creating development runs, require explicit user confirmation before direct development on an unapproved plan, sync progress, record commits and complete artifact contents with Markdown for human-readable documents and native formats for machine-applied files, submit developer self-tests, mark development tasks done after passed self-test, and keep structured Codex work records for MergeHub daily reports and SP evaluation. Manage requirement drafts, members, publication and closure, release orders, approvals, requirement links, code checks and Markdown exports. Resolve project, repository and user IDs through lookup tools.",
     "developerName": "MergeHub",
     "category": "Productivity",
     "capabilities": [
@@ -17,9 +17,9 @@
       "Write"
     ],
     "defaultPrompt": [
-      "Pull my MergeHub requirement tasks and docs.",
-      "Upload an implementation plan for this requirement.",
-      "Submit a passed self-test and mark this development task done."
+      "创建 MergeHub 需求并分配研发和测试人员。",
+      "创建上线单、关联需求并检查代码。",
+      "查询我的需求任务并同步开发进度。"
     ],
     "brandColor": "#1677FF"
   },

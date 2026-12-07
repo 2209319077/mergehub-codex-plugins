@@ -1041,6 +1041,174 @@ TOOLS = {
 }
 
 
+# Schemas mirror the backend RequirementRequest and ReleaseOrderRequest DTOs.
+ID_SCHEMA = {"type": "integer", "minimum": 1}
+TEXT_SCHEMA = {"type": ["string", "null"]}
+IDS_SCHEMA = {"type": "array", "items": ID_SCHEMA}
+MEMBER_SCHEMA = {
+    "type": "object",
+    "properties": {"userId": ID_SCHEMA, "roleType": {"type": "string", "minLength": 1}, "roleName": TEXT_SCHEMA},
+    "required": ["userId", "roleType"], "additionalProperties": False,
+}
+MEMBERS_SCHEMA = {"type": "array", "items": MEMBER_SCHEMA}
+REQUIREMENT_FIELDS = {
+    **{key: TEXT_SCHEMA for key in ("requirementType", "description", "documentUrl", "priority", "expectedReleaseAt")},
+    "title": {"type": "string", "minLength": 1},
+    "needReviewMeeting": {"type": "boolean"}, "members": MEMBERS_SCHEMA,
+}
+PIPELINE_SCHEMA = {
+    "type": "object", "additionalProperties": False,
+    "properties": {
+        "projectRepositoryId": ID_SCHEMA,
+        **{key: TEXT_SCHEMA for key in ("projectName", "repositoryName", "branchName", "pipelineUrl")},
+    }, "required": ["branchName"],
+}
+RELEASE_FIELDS = {
+    **{key: TEXT_SCHEMA for key in (
+        "releaseBranch", "pipelineUrl", "baseBranch", "status", "environmentType", "releaseVersion",
+        "configSnapshot", "notes", "plannedAt", "initiator", "background", "releaseContent",
+        "configOriginalSnapshot", "rollbackReason",
+    )},
+    "title": {"type": "string", "minLength": 1},
+    "projectId": ID_SCHEMA, "initiatorUserId": {"type": ["integer", "null"], "minimum": 1},
+    **{key: IDS_SCHEMA for key in ("projectIds", "testerOwnerIds", "frontendOwnerIds", "backendOwnerIds", "opsOwnerIds", "configIds")},
+    "branchPipelines": {"type": "array", "items": PIPELINE_SCHEMA},
+}
+CREDENTIAL_FIELDS = {
+    "apiBaseUrl": {"type": "string", "description": "MergeHub origin without /api."},
+    "tokenName": {"type": "string", "description": "Authentication header, defaults to satoken."},
+    "tokenValue": {"type": "string", "description": "Current user's token."},
+}
+
+
+def validate_management_value(value, schema, path):
+    """Validate tool inputs even when the MCP caller does not enforce schemas."""
+    types = schema.get("type", [])
+    types = [types] if isinstance(types, str) else types
+    checks = {"null": value is None, "string": isinstance(value, str),
+              "integer": type(value) is int, "boolean": type(value) is bool,
+              "array": isinstance(value, list), "object": isinstance(value, dict)}
+    if not any(checks.get(kind, False) for kind in types):
+        raise ValueError(f"{path} must have type {types}.")
+    if value is None:
+        return
+    if type(value) is int and value < schema.get("minimum", value):
+        raise ValueError(f"{path} must be positive.")
+    if isinstance(value, str) and len(value.strip()) < schema.get("minLength", 0):
+        raise ValueError(f"{path} must not be blank.")
+    if isinstance(value, dict):
+        properties = schema.get("properties", {})
+        for key in schema.get("required", []):
+            if key not in value:
+                raise ValueError(f"{path}.{key} is required.")
+        for key, item in value.items():
+            if key not in properties:
+                raise ValueError(f"Unknown field {path}.{key}.")
+            validate_management_value(item, properties[key], f"{path}.{key}")
+    if isinstance(value, list):
+        for item in value:
+            validate_management_value(item, schema["items"], path + "[]")
+
+
+def editable_payload(value, fields):
+    """Exclude response-only fields, including nested database IDs and audit fields."""
+    result = {key: value[key] for key in fields if key in value}
+    for key, schema in fields.items():
+        item_schema = schema.get("items", {})
+        if key in result and isinstance(result[key], list) and item_schema.get("type") == "object":
+            result[key] = [editable_payload(item, item_schema["properties"]) for item in result[key]]
+    return result
+
+
+def find_release_order(api_base_url, headers, release_order_id):
+    # The current backend has no GET /release-orders/{id} route.
+    orders = request_json("GET", f"{api_base_url}/api/release-orders", headers)
+    for order in orders:
+        if order.get("id") == release_order_id:
+            return order
+    raise ValueError(f"Release order {release_order_id} does not exist or is not visible.")
+
+
+def register_management_tool(name, description, method, path, *, id_key=None,
+                             fields=None, required=(), merge_existing=False, read_only=False,
+                             text_response=False, destructive=False):
+    properties = dict(CREDENTIAL_FIELDS)
+    if id_key:
+        properties[id_key] = ID_SCHEMA
+    if fields is not None:
+        properties["data"] = {"type": "object", "properties": fields,
+                              "required": list(required), "additionalProperties": False}
+    schema = {"type": "object", "properties": properties, "additionalProperties": False,
+              "required": ["apiBaseUrl", "tokenValue"] + ([id_key] if id_key else []) + (["data"] if fields is not None else [])}
+
+    def handler(arguments):
+        validate_management_value(arguments, schema, name)
+        api_base_url, headers = require_runtime_credentials(arguments)
+        target = path.format(id=arguments[id_key]) if id_key else path
+        payload = arguments.get("data")
+        if name == "get_release_order":
+            return find_release_order(api_base_url, headers, arguments[id_key])
+        if merge_existing:
+            if not payload:
+                raise ValueError("data must contain at least one field to update.")
+            existing = (find_release_order(api_base_url, headers, arguments[id_key])
+                        if id_key == "releaseOrderId" else request_json("GET", api_base_url + target, headers))
+            payload = {**editable_payload(existing, fields), **payload}
+            # Alternative project/branch representations must not retain stale values.
+            if id_key == "releaseOrderId":
+                if "projectId" in arguments["data"] and "projectIds" not in arguments["data"]:
+                    payload["projectIds"] = [payload["projectId"]]
+                if "releaseBranch" in arguments["data"] and "branchPipelines" not in arguments["data"]:
+                    pipelines = payload.get("branchPipelines") or []
+                    if len(pipelines) > 1:
+                        raise ValueError("For multi-branch releases, pass the complete branchPipelines array.")
+                    payload["branchPipelines"] = [{**item, "branchName": payload["releaseBranch"]} for item in pipelines]
+                if "pipelineUrl" in arguments["data"] and "branchPipelines" not in arguments["data"]:
+                    raise ValueError("To edit pipeline URLs, pass the complete branchPipelines array.")
+        if name == "create_release_order":
+            if not payload.get("projectIds") and not payload.get("projectId"):
+                raise ValueError("data.projectId or non-empty data.projectIds is required.")
+            if not payload.get("branchPipelines") and not (payload.get("releaseBranch") or "").strip():
+                raise ValueError("data.releaseBranch or non-empty data.branchPipelines is required.")
+        if text_response:
+            request = urllib.request.Request(api_base_url + target, headers=headers, method="GET")
+            with urllib.request.urlopen(request, timeout=20) as response:
+                return {"releaseOrderId": arguments[id_key], "markdown": response.read().decode("utf-8")}
+        result = request_json(method, api_base_url + target, headers, payload)
+        return {"success": True} if result is None and method == "DELETE" else result
+
+    TOOLS[name] = {"description": description, "handler": handler, "schema": schema,
+                   "annotations": {"readOnlyHint": read_only, "destructiveHint": destructive,
+                                   "idempotentHint": read_only, "openWorldHint": True}}
+
+
+register_management_tool("list_requirements", "List requirements and their IDs, numbers, status and members. Requires requirement:list.", "GET", "/api/requirements", read_only=True)
+register_management_tool("get_requirement", "Read a requirement by numeric ID, including members and tasks. Requires requirement:list.", "GET", "/api/requirements/{id}", id_key="requirementId", read_only=True)
+register_management_tool("create_requirement", "Create a draft requirement. Dates use YYYY-MM-DDTHH:mm:ss. Members use userId and roleType such as backend_dev, frontend_dev or testing. Requires requirement:create.", "POST", "/api/requirements", fields=REQUIREMENT_FIELDS, required=("title",))
+register_management_tool("update_requirement", "Edit a draft/reviewing requirement. Reads current values and merges supplied data. Arrays replace in full, null clears nullable fields. Requires requirement:list and requirement:update.", "PUT", "/api/requirements/{id}", id_key="requirementId", fields=REQUIREMENT_FIELDS, merge_existing=True)
+register_management_tool("update_requirement_members", "Replace the entire member list, including after publication. Read members first and preserve those still needed. May create tasks and send notifications. Requires requirement:update.", "PUT", "/api/requirements/{id}/members", id_key="requirementId", fields={"members": MEMBERS_SCHEMA}, required=("members",), destructive=True)
+register_management_tool("publish_requirement", "Publish a requirement, generating tasks and notifications. Call when the user requests publication. Requires requirement:publish.", "POST", "/api/requirements/{id}/publish", id_key="requirementId")
+register_management_tool("close_requirement", "Close a requirement and its task workflow when requested. Requires requirement:update.", "POST", "/api/requirements/{id}/close", id_key="requirementId", destructive=True)
+register_management_tool("list_requirement_tasks_for_requirement", "List all tasks under a requirement. Requires requirement:task:list.", "GET", "/api/requirements/{id}/tasks", id_key="requirementId", read_only=True)
+register_management_tool("list_release_orders", "List release orders with full details. Requires release:list.", "GET", "/api/release-orders", read_only=True)
+register_management_tool("get_release_order", "Read one release order by ID using the backend list endpoint. Requires release:list.", "GET", "/api/release-orders", id_key="releaseOrderId", read_only=True)
+register_management_tool("create_release_order", "Create a release order. Supply title, projectId/projectIds and releaseBranch/branchPipelines. Dates use YYYY-MM-DDTHH:mm:ss. Creation triggers branch sync. Requires release:create and section fill permissions.", "POST", "/api/release-orders", fields=RELEASE_FIELDS, required=("title",))
+register_management_tool("update_release_order", "Read and merge supplied release fields. Arrays replace in full. Use complete branchPipelines to edit pipeline URLs. Backend enforces lifecycle and section fill permissions. Requires release:list and release:update.", "PUT", "/api/release-orders/{id}", id_key="releaseOrderId", fields=RELEASE_FIELDS, merge_existing=True)
+register_management_tool("delete_release_order", "Delete the exact release order requested by the user. Read it first. Requires release:delete; backend enforces deletable states.", "DELETE", "/api/release-orders/{id}", id_key="releaseOrderId", destructive=True)
+register_management_tool("submit_release_order_review", "Submit release order for DingTalk approval when requested. Creates an external approval. Requires release:submit.", "POST", "/api/release-orders/{id}/submit-review", id_key="releaseOrderId")
+register_management_tool("mark_release_order_released", "Mark an approved release order released when requested. May apply configuration snapshots. Requires release:update.", "POST", "/api/release-orders/{id}/mark-released", id_key="releaseOrderId", destructive=True)
+register_management_tool("admin_update_release_order_status", "Administrator-only release status change, including rollback. May apply or restore configurations. Use only for a user-requested status change with the target status verified.", "POST", "/api/release-orders/{id}/admin-status", id_key="releaseOrderId", fields={"status": {"type": "string", "minLength": 1}, "rollbackReason": TEXT_SCHEMA}, required=("status",), destructive=True)
+register_management_tool("list_release_order_requirements", "List requirements linked to a release order. Requires release:list.", "GET", "/api/release-orders/{id}/requirements", id_key="releaseOrderId", read_only=True)
+register_management_tool("set_release_order_requirements", "Replace all linked requirement IDs. Read current links first; an empty array clears them. Requires release:update.", "PUT", "/api/release-orders/{id}/requirements", id_key="releaseOrderId", fields={"requirementIds": IDS_SCHEMA}, required=("requirementIds",), destructive=True)
+register_management_tool("run_release_order_code_check", "Run and store code checks for a release order and its linked requirements. Requires release:code-check.", "POST", "/api/release-orders/{id}/code-check", id_key="releaseOrderId")
+register_management_tool("get_release_order_code_check", "Read the latest release code-check result. Requires release:list.", "GET", "/api/release-orders/{id}/code-checks/latest", id_key="releaseOrderId", read_only=True)
+register_management_tool("export_release_order_markdown", "Return the full release-order Markdown export. Requires release:list.", "GET", "/api/release-orders/{id}/markdown-export", id_key="releaseOrderId", read_only=True, text_response=True)
+register_management_tool("list_projects", "List projects to resolve project IDs for release orders. Requires project:list.", "GET", "/api/projects", read_only=True)
+register_management_tool("list_project_repositories", "List repositories and branches for a project. Requires project:list.", "GET", "/api/projects/{id}/repositories", id_key="projectId", read_only=True)
+register_management_tool("list_users", "List users to resolve member and release owner IDs. Requires the backend user-list permission.", "GET", "/api/users", read_only=True)
+register_management_tool("list_project_configs", "List configurations to resolve configIds for a release order. Requires config:list.", "GET", "/api/project-configs", read_only=True)
+
+
 def rpc_result(message_id, result):
     return {"jsonrpc": "2.0", "id": message_id, "result": result}
 
@@ -1070,6 +1238,7 @@ def handle_request(message):
                     "name": name,
                     "description": spec["description"],
                     "inputSchema": spec["schema"],
+                    **({"annotations": spec["annotations"]} if "annotations" in spec else {}),
                 }
                 for name, spec in TOOLS.items()
             ]

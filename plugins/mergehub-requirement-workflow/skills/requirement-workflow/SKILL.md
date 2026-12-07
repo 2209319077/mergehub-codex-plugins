@@ -1,11 +1,15 @@
 ---
 name: requirement-workflow
-description: Use when operating MergeHub requirement tasks from Codex, uploading plans, syncing development progress, recording commits or artifacts, or recording Codex work items for MergeHub daily reports.
+description: Use when creating, editing, publishing or closing MergeHub requirements, managing release orders and approvals, operating requirement tasks from Codex, uploading plans, syncing development progress, recording commits or artifacts, or recording Codex work items for MergeHub daily reports.
 ---
 
 # MergeHub Requirement Workflow
 
 Use this skill to operate MergeHub requirement delivery from Codex and keep structured work records for MergeHub daily reports.
+
+## Requirements and release orders
+
+Use the management tools described in [management-guide.md](management-guide.md) for requirements and release orders. Resolve numeric IDs with list/get tools before writes. Use the current address and token supplied in the conversation. Backend permissions and lifecycle rules apply.
 
 ## When To Record Work
 
