@@ -10,7 +10,7 @@ https://github.com/2209319077/mergehub-codex-plugins
 
 ## Included Plugins
 
-- `mergehub-requirement-workflow` (0.5.0): Manage requirements and release orders, including publication, members, approvals, linked requirements, code checks and Markdown export. Pull tasks and docs, upload plans, record development runs, submit self-tests, complete tasks, and keep daily work records.
+- `mergehub-requirement-workflow` (0.6.0): Manage requirements and release orders, including publication, members, approvals, linked requirements, code checks and Markdown export. Pull tasks and docs, upload plans, record development runs, submit self-tests, complete tasks, and keep daily work records.
 
 See the [management guide](plugins/mergehub-requirement-workflow/skills/requirement-workflow/management-guide.md) for the management and lookup tools. Updates merge provided fields into current server values; arrays replace in full. Existing backend permissions and lifecycle checks apply.
 
@@ -95,3 +95,9 @@ plugins/mergehub-requirement-workflow/
 ```
 
 Codex reads `.agents/plugins/marketplace.json`, then resolves the plugin from `./plugins/mergehub-requirement-workflow`.
+
+## 测试人员使用 0.6.0
+
+“请测试 REQ000064，环境为预发，使用门店管理员账号。生成用例给我审核，确认后完成测试，附截图和 Markdown 报告，发现 Bug 时向我确认。”
+
+先更新 MergeHub 后端与 StarOps 并执行配套数据库迁移。测试任务负责人在我的任务中手动审核。Codex 自主选择测试方法。报告及脱敏图片按批次保留，回归可说“帮我回归待验证的 Bug”。详见[测试流程](plugins/mergehub-requirement-workflow/skills/requirement-workflow/qa-guide.md)。

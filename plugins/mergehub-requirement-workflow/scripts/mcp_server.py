@@ -16,9 +16,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import browser_login
 import bug_tools
 import requirement_tools
+import qa_tools
 
 DEFAULT_PLUGIN_NAME = "mergehub-requirement-workflow"
-DEFAULT_PLUGIN_VERSION = "0.5.0"
+DEFAULT_PLUGIN_VERSION = "0.6.0"
 
 
 def load_plugin_manifest():
@@ -1291,6 +1292,7 @@ register_management_tool("list_project_configs", "List configurations to resolve
 
 requirement_tools.register(TOOLS, require_runtime_credentials, validate_management_value, request_json,
                            CREDENTIAL_FIELDS, editable_payload, REQUIREMENT_FIELDS)
+qa_tools.register(TOOLS, require_runtime_credentials, validate_management_value, request_json, BROWSER_STORE)
 bug_tools.register(TOOLS, require_runtime_credentials, validate_management_value, request_json, BROWSER_STORE)
 
 

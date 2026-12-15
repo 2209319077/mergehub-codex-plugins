@@ -1,6 +1,6 @@
 ---
 name: requirement-workflow
-description: Use when reporting, analyzing, fixing or verifying MergeHub bugs (Bug 清单、缺陷处理、人工审核), or when creating, prechecking, staffing, publishing, editing or closing MergeHub requirements (产品经理、需求中心、创建需求、需求文档预检、分配前后端与测试、发布需求), managing release orders and approvals, operating requirement tasks from Codex, uploading plans, syncing development progress, recording commits or artifacts, or recording Codex work items for MergeHub daily reports.
+description: Use for MergeHub QA (自动测试、测试用例、用例审核、测试截图、测试报告、Bug 回归), or when reporting, analyzing, fixing or verifying MergeHub bugs (Bug 清单、缺陷处理、人工审核), or when creating, prechecking, staffing, publishing, editing or closing MergeHub requirements (产品经理、需求中心、创建需求、需求文档预检、分配前后端与测试、发布需求), managing release orders and approvals, operating requirement tasks from Codex, uploading plans, syncing development progress, recording commits or artifacts, or recording Codex work items for MergeHub daily reports.
 ---
 
 # MergeHub Requirement Workflow
@@ -15,6 +15,10 @@ Use the local plugin session for all MergeHub tools. Never ask for a satoken, br
 2. The plugin opens the local browser. Tell the user to verify the site and account, log in with DingTalk or their MergeHub account if needed, and click 确认授权. Only the user can authorize. While pending, call `mergehub_login_status` with `waitSeconds: 20` until connected, cancelled, failed or timed out. Do not launch another browser while pending.
 3. After connected, verify the account and continue the original read. For a write, first verify current server state and original authorization, especially if the account changed. Never replay an uncertain write. On cancellation, stop. On timeout or failure, report the status. HTTP 403 is a permissions issue.
 4. Use `mergehub_login_status` to check the connection and `logout_mergehub` when the user asks to disconnect or switch accounts. Only one browser session is active at a time. Browser login lasts up to seven days.
+
+## QA tasks
+
+For QA and regression read [qa-guide.md](qa-guide.md). Submit business scenarios for manual review. Wait for the test owner to approve the latest version on the web. No override. Codex chooses how to test. Archive evidence against the QA task independently of developer artifacts and formal acceptance. For bugs also read the Bug guide.
 
 ## Bug workflow takes precedence over generic task instructions
 
@@ -75,7 +79,7 @@ To finish a development task, first sync final progress, record required commits
 
 ## Artifact Content
 
-For artifact updates, **delete the old artifact, then upload the complete new artifact**:
+For development artifact updates only (QA reports are immutable), **delete the old artifact, then upload the complete new artifact**:
 
 1. Call `get_requirement_task` for the current task and inspect its `artifacts`. Identify the exact old artifact by task, file, type, project, and environment; use its `id` as `artifactId` and its `developmentRunId` as the deletion `runId`. The latest run may differ. Never delete a same-named artifact from another task or guess an ambiguous target.
 2. Read and prepare the complete new source content and upload metadata before deleting. Compare with the existing artifact; if nothing changed, do not delete or upload again.
