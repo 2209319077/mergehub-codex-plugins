@@ -17,12 +17,12 @@
 
 ## 上线单
 
-- `list_release_orders`、`get_release_order(releaseOrderId)` 查询上线单。当前后端没有详情 GET 路由，详情工具通过列表精确匹配 ID。
-- `create_release_order(data)` 创建草稿，填写 `title`、`projectId` 或 `projectIds`，以及 `releaseBranch` 或 `branchPipelines`。创建会触发后端分支同步。
+- `list_release_orders`、`get_release_order(releaseOrderId)` 查询上线单。用详情读取最新 revision 和 requirementIds。
+- `create_release_order(data)` 创建草稿，填写 `title` 和 `projectId` 或 `projectIds`。仅有测试填写权限时，省略 `releaseBranch`、`branchPipelines` 和配置等研发字段。创建时直接传入经核对的 requirementIds，可以关联已发布的进行中需求和已完成需求。建单会同步分支，并将关联需求下全部任务标记为完成，保留测试记录和阻塞 Bug 检查。
 - `update_release_order(releaseOrderId, data)` 先读取已有值再合并修改。支持后端 ReleaseOrderRequest 全部字段，包括负责人、环境、版本、时间、发布内容、配置快照和回滚原因。
 - `list_projects`、`list_project_repositories(projectId)`、`list_users`、`list_project_configs` 用于查找项目、仓库分支、负责人、配置 ID。不要猜测 ID。
 - 多仓库分支使用完整 `branchPipelines` 数组，每项可包含 `projectRepositoryId`、`projectName`、`repositoryName`、`branchName`、`pipelineUrl`。修改流水线 URL 或多分支上线单时使用该数组。
-- `list_release_order_requirements` 查询关联需求，`set_release_order_requirements(releaseOrderId, data.requirementIds)` 替换完整关联列表，空数组清空关联。先查询原关联，保留未要求移除的需求。
+- `list_release_order_requirements` 查询关联需求，`set_release_order_requirements(releaseOrderId, data.requirementIds, data.revision)` 替换完整关联列表，空数组清空关联。先读取详情，保留未要求移除的关联。修改关联时必须携带核对过的 revision。仅新增关联会触发任务完成，移除关联不会重开任务。遇到版本冲突，重新核对差异后再提交。
 - `run_release_order_code_check` 执行并保存代码检查，`get_release_order_code_check` 获取最近检查结果。
 - `submit_release_order_review` 发起钉钉审批，`mark_release_order_released` 标记已上线并可能应用配置。`admin_update_release_order_status(data.status, data.rollbackReason)` 是管理员专用状态调整，可能应用或恢复配置。只按用户明确要求调用，遵守后端权限与状态转换校验。
 - `delete_release_order` 删除指定上线单，先读取并核对目标。`export_release_order_markdown` 返回完整 Markdown 内容。

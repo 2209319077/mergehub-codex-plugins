@@ -15,11 +15,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import browser_login
 import bug_tools
+import integration
 import requirement_tools
 import qa_tools
 
 DEFAULT_PLUGIN_NAME = "mergehub-requirement-workflow"
-DEFAULT_PLUGIN_VERSION = "0.6.0"
+DEFAULT_PLUGIN_VERSION = "0.7.0"
 
 
 def load_plugin_manifest():
@@ -640,6 +641,8 @@ def tool_start_development_run(arguments):
     if task_id is None:
         raise ValueError("taskId is required.")
     task = request_json("GET", f"{api_base_url}/api/codex/tasks/{task_id}", headers)
+    if task.get("taskStatus") == "completed":
+        raise ValueError("任务已随上线单完成，不能再次启动研发。")
     requirement_no = requirement_no or requirement_no_from_task(task)
     if not requirement_no:
         raise ValueError("requirementNo is required when MergeHub task response does not include requirementNo.")
@@ -746,6 +749,15 @@ def tool_submit_development_self_test(arguments):
         "artifactSummary": normalize_text(arguments.get("artifactSummary") or arguments.get("artifact_summary"), max_length=4000),
     }
     return request_json("POST", f"{api_base_url}/api/codex/tasks/{task_id}/self-tests", headers, payload)
+
+
+def tool_mark_task_integrating(arguments):
+    validate_management_value(arguments, TOOLS["mark_task_integrating"]["schema"], "mark_task_integrating")
+    evidence = integration.verify_merge(arguments["repositoryPath"], arguments["sourceBranch"],
+                                        arguments["targetBranch"], arguments.get("remote"))
+    api_base_url, headers = require_runtime_credentials(arguments)
+    task_id = arguments["taskId"]
+    return request_json("POST", f"{api_base_url}/api/codex/tasks/{task_id}/integration", headers, evidence)
 
 
 def tool_mark_development_done(arguments):
@@ -1002,7 +1014,7 @@ TOOLS = {
         },
     },
     "sync_development_progress": {
-        "description": "Sync Codex development-run progress back to MergeHub. Setting runStatus to completed only completes the run; submit a passed self-test and then mark development done to complete the task.",
+        "description": "Sync Codex development-run progress back to MergeHub. Setting runStatus to completed only completes the run. Task completion is automatic on new release order links.",
         "handler": tool_sync_development_progress,
         "schema": {
             "type": "object",
@@ -1074,7 +1086,7 @@ TOOLS = {
         },
     },
     "submit_development_self_test": {
-        "description": "Submit the developer self-test result for a MergeHub requirement task. Use result=passed before marking development done.",
+        "description": "Submit the developer self-test result for a MergeHub requirement task. Report the real result. Only a passing result permits an explicit test handoff.",
         "handler": tool_submit_development_self_test,
         "schema": {
             "type": "object",
@@ -1095,8 +1107,26 @@ TOOLS = {
             "required": ["taskId", "result"],
         },
     },
+    "mark_task_integrating": {
+        "description": "合并成功后核验 Git 提交并将自己的研发任务改为联调中。仅核验，不执行合并。要求推送时传 remote 核验远端。",
+        "handler": tool_mark_task_integrating,
+        "schema": {
+            "type": "object", "additionalProperties": False,
+            "properties": {
+                "apiBaseUrl": {"type": "string"},
+                "tokenName": {"type": "string"},
+                "tokenValue": {"type": "string"},
+                "taskId": {"type": "integer", "minimum": 1},
+                "repositoryPath": {"type": "string", "minLength": 1, "description": "本地仓库绝对路径"},
+                "sourceBranch": {"type": "string", "minLength": 1, "description": "当前任务登记的研发分支名"},
+                "targetBranch": {"type": "string", "enum": list(integration.TARGETS)},
+                "remote": {"type": "string", "minLength": 1, "description": "如 origin，仅在需确认远端已合入时提供"},
+            },
+            "required": ["taskId", "repositoryPath", "sourceBranch", "targetBranch"],
+        },
+    },
     "mark_development_done": {
-        "description": "Mark a MergeHub development task as done after a passed developer self-test. MergeHub will move the requirement to testing when all development tasks are done.",
+        "description": "仅在明确要求提测且研发自测通过后使用。此操作是提测，不是任务完成。合入测试分支用 mark_task_integrating。",
         "handler": tool_mark_development_done,
         "schema": {
             "type": "object",
@@ -1147,7 +1177,8 @@ RELEASE_FIELDS = {
     )},
     "title": {"type": "string", "minLength": 1},
     "projectId": ID_SCHEMA, "initiatorUserId": {"type": ["integer", "null"], "minimum": 1},
-    **{key: IDS_SCHEMA for key in ("projectIds", "testerOwnerIds", "frontendOwnerIds", "backendOwnerIds", "opsOwnerIds", "configIds")},
+    **{key: IDS_SCHEMA for key in ("projectIds", "testerOwnerIds", "frontendOwnerIds", "backendOwnerIds", "opsOwnerIds", "configIds", "requirementIds")},
+    "hasPreRelease": {"type": "boolean"},
     "branchPipelines": {"type": "array", "items": PIPELINE_SCHEMA},
 }
 CREDENTIAL_FIELDS = {
@@ -1201,12 +1232,10 @@ def editable_payload(value, fields):
 
 
 def find_release_order(api_base_url, headers, release_order_id):
-    # The current backend has no GET /release-orders/{id} route.
-    orders = request_json("GET", f"{api_base_url}/api/release-orders", headers)
-    for order in orders:
-        if order.get("id") == release_order_id:
-            return order
-    raise ValueError(f"Release order {release_order_id} does not exist or is not visible.")
+    order = request_json("GET", f"{api_base_url}/api/release-orders/{release_order_id}", headers)
+    if not isinstance(order, dict) or order.get("id") != release_order_id:
+        raise ValueError(f"Release order {release_order_id} does not exist or is not visible.")
+    return order
 
 
 def register_management_tool(name, description, method, path, *, id_key=None,
@@ -1236,6 +1265,10 @@ def register_management_tool(name, description, method, path, *, id_key=None,
             payload = {**editable_payload(existing, fields), **payload}
             # Alternative project/branch representations must not retain stale values.
             if id_key == "releaseOrderId":
+                if "requirementIds" not in arguments["data"]:
+                    payload.pop("requirementIds", None)
+                elif "revision" not in arguments["data"]:
+                    raise ValueError("关联需求前请先读取上线单，传入对应的 revision。")
                 if "projectId" in arguments["data"] and "projectIds" not in arguments["data"]:
                     payload["projectIds"] = [payload["projectId"]]
                 if "releaseBranch" in arguments["data"] and "branchPipelines" not in arguments["data"]:
@@ -1248,8 +1281,6 @@ def register_management_tool(name, description, method, path, *, id_key=None,
         if name == "create_release_order":
             if not payload.get("projectIds") and not payload.get("projectId"):
                 raise ValueError("data.projectId or non-empty data.projectIds is required.")
-            if not payload.get("branchPipelines") and not (payload.get("releaseBranch") or "").strip():
-                raise ValueError("data.releaseBranch or non-empty data.branchPipelines is required.")
         if text_response:
             request = urllib.request.Request(api_base_url + target, headers=headers, method="GET")
             with browser_login.open_request(request, timeout=20) as response:
@@ -1272,15 +1303,15 @@ register_management_tool("update_requirement_members", "Replace the entire membe
 register_management_tool("close_requirement", "Close a requirement and its task workflow when requested. Requires requirement:update.", "POST", "/api/requirements/{id}/close", id_key="requirementId", destructive=True)
 register_management_tool("list_requirement_tasks_for_requirement", "List all tasks under a requirement. Requires requirement:task:list.", "GET", "/api/requirements/{id}/tasks", id_key="requirementId", read_only=True)
 register_management_tool("list_release_orders", "List release orders with full details. Requires release:list.", "GET", "/api/release-orders", read_only=True)
-register_management_tool("get_release_order", "Read one release order by ID using the backend list endpoint. Requires release:list.", "GET", "/api/release-orders", id_key="releaseOrderId", read_only=True)
-register_management_tool("create_release_order", "Create a release order. Supply title, projectId/projectIds and releaseBranch/branchPipelines. Dates use YYYY-MM-DDTHH:mm:ss. Creation triggers branch sync. Requires release:create and section fill permissions.", "POST", "/api/release-orders", fields=RELEASE_FIELDS, required=("title",))
-register_management_tool("update_release_order", "Read and merge supplied release fields. Arrays replace in full. Use complete branchPipelines to edit pipeline URLs. Backend enforces lifecycle and section fill permissions. Requires release:list and release:update.", "PUT", "/api/release-orders/{id}", id_key="releaseOrderId", fields=RELEASE_FIELDS, merge_existing=True)
+register_management_tool("get_release_order", "Read the full release order by ID including revision and linked requirementIds. Requires release:list.", "GET", "/api/release-orders", id_key="releaseOrderId", read_only=True)
+register_management_tool("create_release_order", "Create a release order. Supply title and projectId/projectIds. Omit development fields such as releaseBranch and branchPipelines for QA-only creators. Dates use YYYY-MM-DDTHH:mm:ss. Creation triggers branch sync. All tasks under requirementIds will be completed. Requires release:create and section fill permissions.", "POST", "/api/release-orders", fields=RELEASE_FIELDS, required=("title",))
+register_management_tool("update_release_order", "Read and merge supplied release fields. Arrays replace in full. When changing requirementIds supply the reviewed revision. Newly linked requirements have all tasks completed. Use complete branchPipelines to edit pipeline URLs. Backend enforces lifecycle and section fill permissions. Requires release:list and release:update.", "PUT", "/api/release-orders/{id}", id_key="releaseOrderId", fields={**RELEASE_FIELDS, "revision": {"type": "integer", "minimum": 0}}, merge_existing=True)
 register_management_tool("delete_release_order", "Delete the exact release order requested by the user. Read it first. Requires release:delete; backend enforces deletable states.", "DELETE", "/api/release-orders/{id}", id_key="releaseOrderId", destructive=True)
 register_management_tool("submit_release_order_review", "Submit release order for DingTalk approval when requested. Creates an external approval. Requires release:submit.", "POST", "/api/release-orders/{id}/submit-review", id_key="releaseOrderId")
 register_management_tool("mark_release_order_released", "Mark an approved release order released when requested. May apply configuration snapshots. Requires release:update.", "POST", "/api/release-orders/{id}/mark-released", id_key="releaseOrderId", destructive=True)
 register_management_tool("admin_update_release_order_status", "Administrator-only release status change, including rollback. May apply or restore configurations. Use only for a user-requested status change with the target status verified.", "POST", "/api/release-orders/{id}/admin-status", id_key="releaseOrderId", fields={"status": {"type": "string", "minLength": 1}, "rollbackReason": TEXT_SCHEMA}, required=("status",), destructive=True)
 register_management_tool("list_release_order_requirements", "List requirements linked to a release order. Requires release:list.", "GET", "/api/release-orders/{id}/requirements", id_key="releaseOrderId", read_only=True)
-register_management_tool("set_release_order_requirements", "Replace all linked requirement IDs. Read current links first; an empty array clears them. Requires release:update.", "PUT", "/api/release-orders/{id}/requirements", id_key="releaseOrderId", fields={"requirementIds": IDS_SCHEMA}, required=("requirementIds",), destructive=True)
+register_management_tool("set_release_order_requirements", "Replace linked requirement IDs at the reviewed draft revision. New links complete all tasks. An empty array clears links without reopening tasks. Requires release:update and release:test:fill.", "PUT", "/api/release-orders/{id}/requirements", id_key="releaseOrderId", fields={"requirementIds": IDS_SCHEMA, "revision": {"type": "integer", "minimum": 0}}, required=("requirementIds", "revision"), destructive=True)
 register_management_tool("run_release_order_code_check", "Run and store code checks for a release order and its linked requirements. Requires release:code-check.", "POST", "/api/release-orders/{id}/code-check", id_key="releaseOrderId")
 register_management_tool("get_release_order_code_check", "Read the latest release code-check result. Requires release:list.", "GET", "/api/release-orders/{id}/code-checks/latest", id_key="releaseOrderId", read_only=True)
 register_management_tool("export_release_order_markdown", "Return the full release-order Markdown export. Requires release:list.", "GET", "/api/release-orders/{id}/markdown-export", id_key="releaseOrderId", read_only=True, text_response=True)

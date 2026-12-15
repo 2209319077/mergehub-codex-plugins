@@ -21,8 +21,9 @@
 9. 每个 commit message 必须包含 `REQ000001`。调用 `record_development_commit` 时建议传 `requirementNo` 做本地校验。
 10. SQL、Nacos、XXL-JOB、开关、配置等产物用 `record_development_artifact` 回传。先检查任务已有产物；产物更新时，必须用 `delete_development_artifact` 删除准确的旧产物，成功后再上传完整新产物，内容无变化则跳过。只要 `hasChange` 不是 `false`，必须把可直接交付、审核或执行的完整原文放入 `artifactContent`，不能只上传摘要、节选、diff、省略内容或外链。
 11. 开发结束时可以用 `sync_development_progress` 把 development run 更新为 `completed`，但这只代表本次开发运行结束，不代表需求任务完成。
-12. 调用 `submit_development_self_test` 提交研发自测记录；只有 `result=passed` 后才允许进入下一步。
-13. 调用 `mark_development_done` 将研发任务置为完成。MergeHub 会在所有研发类任务完成后通知测试同学。
+12. 调用 `submit_development_self_test` 如实提交自测结果。仅在用户明确要求提测且自测通过后调用 `mark_development_done`，保留测试通知。
+13. 用户要求合入测试或 dev 分支时，按 [联调流程](SKILL.md#合入测试分支与任务完成) 核对任务与分支。实际合入后用 `mark_task_integrating` 核验并进入联调中。要求推送时必须核验远端。合并请求尚未合入、冲突或推送失败时不改状态。
+14. 上线单创建或补充关联需求时，所有新关联需求下的研发、测试等任务由服务端统一完成，保留真实测试结论和阻塞问题。
 
 如果 `get_requirement_document` 返回的 `documentUrl` 是外部钉钉文档链接，而 MergeHub 没有同步文档正文，Codex 只能基于平台内的 `description` 和文档链接制定方案，并需要在回复里说明外部正文未读取。
 

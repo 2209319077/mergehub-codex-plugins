@@ -30,7 +30,7 @@ class ManagementTests(unittest.TestCase):
                     result = '# 上线单\n完整内容'.encode()
                 else:
                     value = {'id': 9, 'title': '原标题', 'description': '保留描述', 'notes': '保留备注',
-                             'projectId': 2, 'projectIds': [2], 'status': 'draft',
+                             'projectId': 2, 'projectIds': [2], 'status': 'draft', 'revision': 3, 'requirementIds': [41],
                              'members': [{'id': 5, 'userId': 3, 'roleType': 'backend_dev', 'roleName': '后端'}],
                              'branchPipelines': [{'projectRepositoryId': 6, 'branchName': 'release/a', 'pipelineUrl': 'https://example.com/1'}]}
                     if self.path == '/api/users/options':
@@ -73,14 +73,14 @@ class ManagementTests(unittest.TestCase):
             ('close_requirement', {'requirementId': 9}, 'POST', '/api/requirements/9/close'),
             ('list_requirement_tasks_for_requirement', {'requirementId': 9}, 'GET', '/api/requirements/9/tasks'),
             ('list_release_orders', {}, 'GET', '/api/release-orders'),
-            ('get_release_order', {'releaseOrderId': 9}, 'GET', '/api/release-orders'),
-            ('create_release_order', {'data': {'title': '新上线单', 'projectId': 2, 'releaseBranch': 'release/a'}}, 'POST', '/api/release-orders'),
+            ('get_release_order', {'releaseOrderId': 9}, 'GET', '/api/release-orders/9'),
+            ('create_release_order', {'data': {'title': '新上线单', 'projectId': 2, 'releaseBranch': 'release/a', 'requirementIds': [41], 'hasPreRelease': False}}, 'POST', '/api/release-orders'),
             ('delete_release_order', {'releaseOrderId': 9}, 'DELETE', '/api/release-orders/9'),
             ('submit_release_order_review', {'releaseOrderId': 9}, 'POST', '/api/release-orders/9/submit-review'),
             ('mark_release_order_released', {'releaseOrderId': 9}, 'POST', '/api/release-orders/9/mark-released'),
             ('admin_update_release_order_status', {'releaseOrderId': 9, 'data': {'status': 'rolled_back', 'rollbackReason': '恢复'}}, 'POST', '/api/release-orders/9/admin-status'),
             ('list_release_order_requirements', {'releaseOrderId': 9}, 'GET', '/api/release-orders/9/requirements'),
-            ('set_release_order_requirements', {'releaseOrderId': 9, 'data': {'requirementIds': [42]}}, 'PUT', '/api/release-orders/9/requirements'),
+            ('set_release_order_requirements', {'releaseOrderId': 9, 'data': {'requirementIds': [41, 42], 'revision': 3}}, 'PUT', '/api/release-orders/9/requirements'),
             ('run_release_order_code_check', {'releaseOrderId': 9}, 'POST', '/api/release-orders/9/code-check'),
             ('get_release_order_code_check', {'releaseOrderId': 9}, 'GET', '/api/release-orders/9/code-checks/latest'),
             ('export_release_order_markdown', {'releaseOrderId': 9}, 'GET', '/api/release-orders/9/markdown-export'),
@@ -119,9 +119,24 @@ class ManagementTests(unittest.TestCase):
     def test_release_partial_update_preserves_branch_metadata(self):
         self.assertNotIn('error', self.call('update_release_order', releaseOrderId=9, data={'releaseBranch': 'release/b'}))
         payload = self.requests[-1][3]
+        self.assertEqual(payload['revision'], 3)
+        self.assertNotIn('requirementIds', payload)
         self.assertEqual(payload['notes'], '保留备注')
         self.assertEqual(payload['branchPipelines'], [{'projectRepositoryId': 6, 'branchName': 'release/b', 'pipelineUrl': 'https://example.com/1'}])
         self.assertNotIn('members', payload)
+
+    def test_qa_creation_can_link_requirements_without_dev_fields(self):
+        payload = {'title': '测试建单', 'projectId': 2, 'requirementIds': [42]}
+        self.assertNotIn('error', self.call('create_release_order', data=payload))
+        self.assertEqual(self.requests[-1][3], payload)
+
+    def test_link_update_uses_reviewed_revision(self):
+        self.assertIn('error', self.call('update_release_order', releaseOrderId=9, data={'requirementIds': [42]}))
+        self.assertIn('error', self.call('set_release_order_requirements', releaseOrderId=9, data={'requirementIds': [42]}))
+        self.assertEqual([r[0] for r in self.requests], ['GET'])
+        self.assertNotIn('error', self.call('update_release_order', releaseOrderId=9, data={'requirementIds': [41, 42], 'revision': 2}))
+        self.assertEqual(self.requests[-1][3]['revision'], 2)
+        self.assertEqual(self.requests[-1][3]['requirementIds'], [41, 42])
 
     def test_missing_release_never_writes(self):
         self.assertIn('error', self.call('update_release_order', releaseOrderId=99, data={'title': '修改'}))
@@ -136,9 +151,9 @@ class ManagementTests(unittest.TestCase):
             ('create_requirement', {'data': {'title': '新需求', 'unknown': True}}),
             ('create_requirement', {'data': {'title': '新需求', 'members': [{'userId': 1}]}}),
             ('update_requirement_members', {'requirementId': 9, 'data': {}}),
-            ('set_release_order_requirements', {'releaseOrderId': 9, 'data': {'requirementIds': [-1]}}),
+            ('set_release_order_requirements', {'releaseOrderId': 9, 'data': {'requirementIds': [-1], 'revision': 3}}),
             ('create_release_order', {'data': {'title': '新上线单'}}),
-            ('create_release_order', {'data': {'title': '新上线单', 'projectId': 2}}),
+            ('create_release_order', {'data': {'title': '新上线单', 'projectIds': []}}),
         ]
         for name, args in cases:
             with self.subTest(tool=name):

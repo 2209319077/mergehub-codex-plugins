@@ -10,7 +10,7 @@ https://github.com/2209319077/mergehub-codex-plugins
 
 ## Included Plugins
 
-- `mergehub-requirement-workflow` (0.6.0): Manage requirements and release orders, including publication, members, approvals, linked requirements, code checks and Markdown export. Pull tasks and docs, upload plans, record development runs, submit self-tests, complete tasks, and keep daily work records.
+- `mergehub-requirement-workflow` (0.7.0): Manage requirements and release orders, including publication, members, approvals, linked requirements, code checks and Markdown export. Pull tasks and docs, upload plans, record development runs, submit self-tests, verify integration merges, complete tasks on release linking, and keep daily work records.
 
 See the [management guide](plugins/mergehub-requirement-workflow/skills/requirement-workflow/management-guide.md) for the management and lookup tools. Updates merge provided fields into current server values; arrays replace in full. Existing backend permissions and lifecycle checks apply.
 
@@ -95,6 +95,12 @@ plugins/mergehub-requirement-workflow/
 ```
 
 Codex reads `.agents/plugins/marketplace.json`, then resolves the plugin from `./plugins/mergehub-requirement-workflow`.
+
+## 研发联调和上线单关联 0.7.0
+
+例如「把这个任务的代码合并到 dev 分支」或「合到 test 并推送到 origin」。插件核验 Git 后，将当前负责人的研发任务从研发中更新为联调中。明确要求推送时以远端分支为准。合并冲突、仅创建合并请求、目标分支不包含源提交时不更新。需要配套支持联调接口的 MergeHub 服务。
+
+创建上线单或在草稿中新增关联需求后，新关联需求下的所有任务统一完成。真实测试结果和上线前的阻塞 Bug 检查保留。解除关联不会撤销完成状态。
 
 ## 测试人员使用 0.6.0
 

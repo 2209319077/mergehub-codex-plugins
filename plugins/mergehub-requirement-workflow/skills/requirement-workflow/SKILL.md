@@ -1,6 +1,6 @@
 ---
 name: requirement-workflow
-description: Use for MergeHub QA (自动测试、测试用例、用例审核、测试截图、测试报告、Bug 回归), or when reporting, analyzing, fixing or verifying MergeHub bugs (Bug 清单、缺陷处理、人工审核), or when creating, prechecking, staffing, publishing, editing or closing MergeHub requirements (产品经理、需求中心、创建需求、需求文档预检、分配前后端与测试、发布需求), managing release orders and approvals, operating requirement tasks from Codex, uploading plans, syncing development progress, recording commits or artifacts, or recording Codex work items for MergeHub daily reports.
+description: Use for MergeHub QA (自动测试、测试用例、用例审核、测试截图、测试报告、Bug 回归), or when reporting, analyzing, fixing or verifying MergeHub bugs (Bug 清单、缺陷处理、人工审核), or when creating, prechecking, staffing, publishing, editing or closing MergeHub requirements (产品经理、需求中心、创建需求、需求文档预检、分配前后端与测试、发布需求), managing release orders and approvals, operating requirement tasks from Codex (把任务代码合并到测试分支、合到 dev、联调中、提测), uploading plans, syncing development progress, recording commits or artifacts, or recording Codex work items for MergeHub daily reports.
 ---
 
 # MergeHub Requirement Workflow
@@ -71,11 +71,18 @@ Requirement-task tools are also available in this plugin:
 8. `record_development_artifact`: upload SQL, config, XXL-JOB, feature flag, or other delivery artifacts. Inspect existing task artifacts first; when updating an artifact, delete the exact old artifact successfully before uploading its replacement, and skip unchanged content. For every changed artifact, pass the complete deliverable text in `artifactContent`; never replace it with a summary, excerpt, diff, ellipsis, or external URL.
 9. `delete_development_artifact`: delete one artifact using its exact `artifactId` and its own `developmentRunId` as `runId`. HTTP 204 with an empty body is success. Requires `requirement:artifact:write` and the current task assignee; admin does not bypass task ownership.
 10. `submit_development_self_test`: submit the developer self-test result for the task.
-11. `mark_development_done`: after a passed self-test, mark the development task done and let MergeHub notify testers when all development tasks are done.
+11. `mark_task_integrating`: verify a successful merge and move the assigned development task from 研发中 to 联调中.
+12. `mark_development_done`: only for an explicit 提测 request after a passed self-test. This records a handoff and can notify testers. Never call it just because code was merged.
 
 Before drafting or resubmitting an implementation plan, call `get_requirement_document` and use the latest MergeHub requirement description and document URL as input. If the returned `documentUrl` points to an external DingTalk document whose body is not synced into MergeHub, state that only the in-platform description and external URL were available.
 
-To finish a development task, first sync final progress, record required commits and artifacts, submit a self-test with `result=passed`, then call `mark_development_done`. Do not treat a completed development run as task completion.
+## 合入测试分支与任务完成
+
+当用户要求“帮我将这个任务代码合并到测试分支”或“合到 dev”时，先核对本人任务、需求编号、项目、登记的研发分支和目标分支。只在对应关系有歧义时询问。按用户授权实际合并，保留本地已有改动。只在要求推送时推送。
+
+- 目标为 dev、develop、test、testing、qa 或 sit，合并成功后调用 `mark_task_integrating(taskId, repositoryPath, sourceBranch, targetBranch)`。传本地仓库绝对路径及不带远端前缀的分支名。若用户要求推送，必须在推送成功后传入 `remote` 复核远端，不能降级为本地验证。
+- 发生冲突、合并或推送失败、只开了合并请求、尚未核实合入、目标为主干或生产分支时，不更新联调状态。分开报告 Git 结果与 MergeHub 状态。若仅状态同步失败，核对任务后重试同步，避免重复合并。
+- 自测、提测、测试通过及开发运行结束均不触发任务完成。新建上线单或给草稿新增关联需求时，服务端将新关联需求的全部任务置为已完成。无需逐项操作、补写测试通过或创建额外上线单。移除关联不会重开任务。
 
 ## Artifact Content
 
