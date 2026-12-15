@@ -5,6 +5,7 @@ import io
 import pathlib
 import threading
 import unittest
+from unittest.mock import patch
 
 
 SERVER_PATH = pathlib.Path(__file__).resolve().parents[1] / "scripts" / "mcp_server.py"
@@ -47,7 +48,8 @@ class RequirementToolTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "REQ000001"):
             server.validate_commit_message("order export", "REQ000001")
 
-    def test_requirement_tools_require_runtime_token_value(self):
+    @patch.object(server.BROWSER_STORE, "read", return_value=None)
+    def test_requirement_tools_need_login_without_a_session(self, _):
         with self.assertRaisesRegex(ValueError, "tokenValue"):
             server.require_runtime_credentials({"apiBaseUrl": "http://127.0.0.1:8080"})
 
@@ -422,7 +424,7 @@ class DeleteDevelopmentArtifactToolTests(unittest.TestCase):
 
         self.assertIsNotNone(tool)
         self.assertEqual(set(tool["inputSchema"]["required"]),
-                         {"apiBaseUrl", "tokenValue", "runId", "artifactId"})
+                         {"runId", "artifactId"})
         self.assertEqual(tool["inputSchema"]["properties"]["tokenName"]["default"], "satoken")
 
     def test_delete_uses_exact_run_and_artifact_without_body_and_accepts_204(self):
@@ -445,7 +447,8 @@ class DeleteDevelopmentArtifactToolTests(unittest.TestCase):
         self.assertEqual(self.requests[0]["headers"]["X-MergeHub-Token"], "test-artifact-token")
         self.assertIsNone(self.requests[0]["headers"].get("satoken"))
 
-    def test_delete_requires_runtime_credentials_and_both_identifiers_before_http(self):
+    @patch.object(server.BROWSER_STORE, "read", return_value=None)
+    def test_delete_requires_auth_and_both_identifiers_before_http(self, _):
         for name in ("apiBaseUrl", "tokenValue", "runId", "artifactId"):
             with self.subTest(name=name):
                 arguments = dict(self.arguments)

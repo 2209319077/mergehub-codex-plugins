@@ -7,9 +7,18 @@ description: Use when creating, editing, publishing or closing MergeHub requirem
 
 Use this skill to operate MergeHub requirement delivery from Codex and keep structured work records for MergeHub daily reports.
 
+## Connect to MergeHub
+
+Use the local plugin session for all MergeHub tools. Never ask for a satoken, browser cookie, password, or verification code. Never inspect browser storage. Do not call configure_mergehub for browser login.
+
+1. For an ordinary task, call the requested tool without credentials. Use the environment specified by the user if given. When explicitly asked to connect, when no session is available, or after HTTP 401, call `login_mergehub`. The default site is https://merge-hub.rosettalab.top. Pass `apiBaseUrl` and, for separate web and API origins, `webBaseUrl` only for the user's chosen environment.
+2. The plugin opens the local browser. Tell the user to verify the site and account, log in with DingTalk or their MergeHub account if needed, and click 确认授权. Only the user can authorize. While pending, call `mergehub_login_status` with `waitSeconds: 20` until connected, cancelled, failed or timed out. Do not launch another browser while pending.
+3. After connected, verify the account and continue the original read. For a write, first verify current server state and original authorization, especially if the account changed. Never replay an uncertain write. On cancellation, stop. On timeout or failure, report the status. HTTP 403 is a permissions issue.
+4. Use `mergehub_login_status` to check the connection and `logout_mergehub` when the user asks to disconnect or switch accounts. Only one browser session is active at a time. Browser login lasts up to seven days.
+
 ## Requirements and release orders
 
-Use the management tools described in [management-guide.md](management-guide.md) for requirements and release orders. Resolve numeric IDs with list/get tools before writes. Use the current address and token supplied in the conversation. Backend permissions and lifecycle rules apply.
+Use the management tools described in [management-guide.md](management-guide.md) for requirements and release orders. Resolve numeric IDs with list/get tools before writes. Backend permissions and lifecycle rules apply.
 
 ## When To Record Work
 
@@ -31,7 +40,7 @@ Use the `mergehub_requirement_workflow` MCP tools:
 1. `record_work_item`: append or update one local work item in SQLite.
 2. `sync_to_mergehub`: upload pending local items to MergeHub.
 3. `get_today_worklog`: inspect the local work record draft.
-4. `configure_mergehub`: save API URL and token when the user provides them.
+4. `login_mergehub`, `mergehub_login_status`, `logout_mergehub`: connect, check and revoke the plugin session.
 5. `health_check`: inspect local storage and sync configuration.
 
 Requirement-task tools are also available in this plugin:
@@ -77,7 +86,6 @@ Before calling `record_development_artifact`, read the complete source artifact 
 - For `hasChange=false`, omit `artifactContent` only when there is genuinely no changed artifact to deliver.
 - Keep secrets and sensitive values out of MergeHub. Redact only the sensitive value, mark the exact redaction location, and otherwise retain the complete deliverable structure.
 
-For requirement-task tools, do not rely on saved token configuration. Ask the user for the current MergeHub base URL and token value when needed. Keep `tokenName` defaulted to `satoken` unless the user says otherwise.
 
 If MergeHub sync fails, keep the local record and mention the sync failure briefly.
 

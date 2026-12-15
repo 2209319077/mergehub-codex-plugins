@@ -6,15 +6,17 @@ import os
 import re
 import sqlite3
 import sys
-import traceback
 import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
 
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import browser_login
+
 DEFAULT_PLUGIN_NAME = "mergehub-requirement-workflow"
-DEFAULT_PLUGIN_VERSION = "0.1.0"
+DEFAULT_PLUGIN_VERSION = "0.3.0"
 
 
 def load_plugin_manifest():
@@ -232,25 +234,87 @@ def read_config():
     }
 
 
-def require_runtime_credentials(arguments):
-    api_base_url = normalize_text(
-        arguments.get("apiBaseUrl") or arguments.get("api_base_url") or arguments.get("baseUrl") or os.environ.get("MERGEHUB_API_BASE_URL"),
-        max_length=500,
-    )
-    token_name = normalize_text(
-        arguments.get("tokenName") or arguments.get("token_name") or os.environ.get("MERGEHUB_TOKEN_NAME"),
-        "satoken",
-        80,
-    )
-    token_value = normalize_text(
-        arguments.get("tokenValue") or arguments.get("token_value") or os.environ.get("MERGEHUB_TOKEN_VALUE"),
-        max_length=1000,
-    )
-    if not api_base_url:
-        raise ValueError("apiBaseUrl is required. Ask the user for the current MergeHub address.")
-    if not token_value:
-        raise ValueError("tokenValue is required. Ask the user for their current MergeHub token.")
-    return api_base_url.rstrip("/"), {token_name: token_value}
+BROWSER_STORE = browser_login.SessionStore(DATA_DIR)
+active_login = None
+
+
+def tool_login_mergehub(arguments):
+    global active_login
+    session = BROWSER_STORE.read() or {}
+    api = (arguments.get("apiBaseUrl") or session.get("apiBaseUrl")
+           or os.environ.get("MERGEHUB_API_BASE_URL") or "https://merge-hub.rosettalab.top")
+    api = browser_login.origin(api)
+    web = (arguments.get("webBaseUrl") or (session.get("webBaseUrl") if session.get("apiBaseUrl") == api else api))
+    if active_login and not active_login.done.is_set():
+        if (active_login.api, active_login.web) != (api, browser_login.origin(web)):
+            raise ValueError("另一环境正在等待授权，请先取消该请求。")
+        return active_login.result
+    login = browser_login.BrowserLogin(BROWSER_STORE, api, web)
+    result = login.start()
+    active_login = login
+    return result
+
+
+def tool_mergehub_login_status(arguments):
+    global active_login
+    if active_login:
+        if not active_login.done.wait(min(max(int(arguments.get("waitSeconds", 0)), 0), 20)):
+            return active_login.result
+        result = active_login.result
+        active_login = None
+        return result
+    return browser_login.info(BROWSER_STORE.read())
+
+
+def tool_logout_mergehub(arguments):
+    global active_login
+    if active_login and not active_login.done.is_set():
+        raise ValueError("请先在浏览器取消正在进行的授权。")
+    active_login = None
+    session = BROWSER_STORE.read()
+    if session:
+        api = browser_login.origin(session["apiBaseUrl"])
+        try:
+            request_json("POST", api + "/api/auth/logout", {session["tokenName"]: session["tokenValue"]})
+        except urllib.error.HTTPError as exc:
+            if exc.code != 401:
+                raise
+        BROWSER_STORE.clear()
+    return {"status": "disconnected"}
+
+
+def require_runtime_credentials(arguments, allow_legacy_sync=False):
+    # Never mix a stored credential with an origin or header chosen by a tool call.
+    target = arguments.get("apiBaseUrl") or arguments.get("api_base_url") or arguments.get("baseUrl")
+    api = (target or os.environ.get("MERGEHUB_API_BASE_URL") or "").rstrip("/")
+    explicit = arguments.get("tokenValue") or arguments.get("token_value")
+    if explicit:
+        if not api:
+            raise ValueError("apiBaseUrl is required with tokenValue.")
+        name = arguments.get("tokenName") or arguments.get("token_name") or os.environ.get("MERGEHUB_TOKEN_NAME")
+        return api, {name or "satoken": explicit}
+
+    if active_login and not active_login.done.is_set():
+        raise ValueError("等待授权确认，请调用 mergehub_login_status。")
+    session = BROWSER_STORE.read()
+    if session:
+        bound = browser_login.origin(session["apiBaseUrl"])
+        if target and browser_login.origin(target) != bound:
+            raise ValueError("当前连接与目标环境不符，请调用 login_mergehub 连接目标环境。")
+        if browser_login.info(session)["status"] != "connected":
+            raise ValueError("连接已过期，请调用 login_mergehub 重新授权。")
+        return bound, {session["tokenName"]: session["tokenValue"]}
+
+    # Preserve preconfigured automation, but bind it to its own URL.
+    env_url = os.environ.get("MERGEHUB_API_BASE_URL", "").rstrip("/")
+    if env_url and api == env_url and os.environ.get("MERGEHUB_TOKEN_VALUE"):
+        return api, {os.environ.get("MERGEHUB_TOKEN_NAME") or "satoken": os.environ["MERGEHUB_TOKEN_VALUE"]}
+    if allow_legacy_sync and CONFIG_PATH.exists():
+        saved = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+        base = (saved.get("apiBaseUrl") or "").rstrip("/")
+        if base and (not api or api == base) and saved.get("tokenValue"):
+            return base, {saved.get("tokenName") or "satoken": saved["tokenValue"]}
+    raise ValueError("未连接 MergeHub，请调用 login_mergehub 进行浏览器授权，无需提供 tokenValue。")
 
 
 def tool_configure_mergehub(arguments):
@@ -398,11 +462,7 @@ def tool_get_today_worklog(arguments):
 
 
 def post_json(url, headers, payload):
-    data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-    request = urllib.request.Request(url, data=data, headers={**headers, "Content-Type": "application/json"}, method="POST")
-    with urllib.request.urlopen(request, timeout=20) as response:
-        text = response.read().decode("utf-8")
-        return json.loads(text) if text else None
+    return request_json("POST", url, headers, payload)
 
 
 def request_json(method, url, headers, payload=None):
@@ -411,7 +471,7 @@ def request_json(method, url, headers, payload=None):
     if payload is not None:
         request_headers["Content-Type"] = "application/json"
     request = urllib.request.Request(url, data=data, headers=request_headers, method=method)
-    with urllib.request.urlopen(request, timeout=20) as response:
+    with browser_login.open_request(request, timeout=20) as response:
         text = response.read().decode("utf-8")
         return json.loads(text) if text else None
 
@@ -694,16 +754,9 @@ def tool_mark_development_done(arguments):
 
 
 def tool_sync_to_mergehub(arguments):
-    config = read_config()
-    api_base_url = normalize_text(arguments.get("apiBaseUrl") or arguments.get("api_base_url") or config.get("apiBaseUrl"), max_length=500)
-    token_name = normalize_text(arguments.get("tokenName") or arguments.get("token_name") or config.get("tokenName"), "satoken", 80)
-    token_value = normalize_text(arguments.get("tokenValue") or arguments.get("token_value") or config.get("tokenValue"), max_length=500)
+    api_base_url, headers = require_runtime_credentials(arguments, allow_legacy_sync=True)
     date_value = normalize_date(arguments.get("date")) if arguments.get("date") else None
     include_synced = bool(arguments.get("includeSynced") or arguments.get("include_synced"))
-    if not api_base_url:
-        raise ValueError("apiBaseUrl is required. Call configure_mergehub or pass apiBaseUrl.")
-    if not token_value:
-        raise ValueError("tokenValue is required. Call configure_mergehub or pass tokenValue.")
     query = "SELECT * FROM work_items"
     params = []
     clauses = []
@@ -718,7 +771,6 @@ def tool_sync_to_mergehub(arguments):
 
     synced = []
     failed = []
-    headers = {token_name: token_value}
     with connect() as connection:
         rows = connection.execute(query, params).fetchall()
         for row in rows:
@@ -760,7 +812,8 @@ def tool_sync_to_mergehub(arguments):
 
 def tool_health_check(arguments):
     ensure_storage()
-    config = read_config()
+    session = BROWSER_STORE.read()
+    config = session or read_config()
     with connect() as connection:
         total = connection.execute("SELECT COUNT(*) FROM work_items").fetchone()[0]
         pending = connection.execute("SELECT COUNT(*) FROM work_items WHERE synced = 0").fetchone()[0]
@@ -768,7 +821,9 @@ def tool_health_check(arguments):
         "ok": True,
         "dbPath": str(DB_PATH),
         "configPath": str(CONFIG_PATH),
-        "configured": bool(config.get("apiBaseUrl") and config.get("tokenValue")),
+        "browserLogin": browser_login.info(session),
+        "configured": (browser_login.info(session)["status"] == "connected" if session else
+                       bool(config.get("apiBaseUrl") and config.get("tokenValue"))),
         "apiBaseUrl": config.get("apiBaseUrl"),
         "tokenName": config.get("tokenName"),
         "totalItems": total,
@@ -777,6 +832,26 @@ def tool_health_check(arguments):
 
 
 TOOLS = {
+    "login_mergehub": {
+        "description": "Open the local browser for explicit MergeHub consent. Call mergehub_login_status afterwards. Never request a password or token.",
+        "handler": tool_login_mergehub,
+        "schema": {"type": "object", "additionalProperties": False, "properties": {
+            "apiBaseUrl": {"type": "string", "description": "User-selected API origin. Defaults to the current site or https://merge-hub.rosettalab.top."},
+            "webBaseUrl": {"type": "string", "description": "Only for separate web and API origins."},
+        }},
+    },
+    "mergehub_login_status": {
+        "description": "Read local connection status and account without exposing credentials. Wait up to 20 seconds for browser consent.",
+        "handler": tool_mergehub_login_status,
+        "schema": {"type": "object", "additionalProperties": False, "properties": {
+            "waitSeconds": {"type": "integer", "minimum": 0, "maximum": 20},
+        }},
+    },
+    "logout_mergehub": {
+        "description": "Revoke and remove the current plugin browser session when the user asks to disconnect.",
+        "handler": tool_logout_mergehub,
+        "schema": {"type": "object", "properties": {}, "additionalProperties": False},
+    },
     "configure_mergehub": {
         "description": "Configure the MergeHub API base URL and Sa-Token header for daily-report sync.",
         "handler": tool_configure_mergehub,
@@ -837,7 +912,7 @@ TOOLS = {
         },
     },
     "list_requirement_tasks": {
-        "description": "List requirement tasks assigned to the current MergeHub user through the Codex-facing API. Pass apiBaseUrl and tokenValue at runtime.",
+        "description": "List requirement tasks assigned to the current MergeHub user through the Codex-facing API. Uses browser authorization via login_mergehub.",
         "handler": tool_list_requirement_tasks,
         "schema": {
             "type": "object",
@@ -846,7 +921,6 @@ TOOLS = {
                 "tokenName": {"type": "string"},
                 "tokenValue": {"type": "string"},
             },
-            "required": ["apiBaseUrl", "tokenValue"],
         },
     },
     "get_requirement_task": {
@@ -860,7 +934,7 @@ TOOLS = {
                 "tokenValue": {"type": "string"},
                 "taskId": {"type": "integer"},
             },
-            "required": ["apiBaseUrl", "tokenValue", "taskId"],
+            "required": ["taskId"],
         },
     },
     "get_requirement_document": {
@@ -877,7 +951,6 @@ TOOLS = {
                 "requirementNo": {"type": "string", "description": "Requirement number such as REQ000003."},
                 "requirementUuid": {"type": "string"},
             },
-            "required": ["apiBaseUrl", "tokenValue"],
         },
     },
     "submit_requirement_plan": {
@@ -893,7 +966,7 @@ TOOLS = {
                 "planContent": {"type": "string"},
                 "riskSummary": {"type": "string"},
             },
-            "required": ["apiBaseUrl", "tokenValue", "taskId", "planContent"],
+            "required": ["taskId", "planContent"],
         },
     },
     "start_development_run": {
@@ -922,7 +995,7 @@ TOOLS = {
                     "description": "Alias of ignoreUnapprovedPlan for explicit user-confirmed override.",
                 },
             },
-            "required": ["apiBaseUrl", "tokenValue", "taskId", "branchType", "functionSlug"],
+            "required": ["taskId", "branchType", "functionSlug"],
         },
     },
     "sync_development_progress": {
@@ -938,7 +1011,7 @@ TOOLS = {
                 "runStatus": {"type": "string"},
                 "progressSummary": {"type": "string"},
             },
-            "required": ["apiBaseUrl", "tokenValue", "runId"],
+            "required": ["runId"],
         },
     },
     "record_development_commit": {
@@ -958,7 +1031,7 @@ TOOLS = {
                 "authorName": {"type": "string"},
                 "committedAt": {"type": "string"},
             },
-            "required": ["apiBaseUrl", "tokenValue", "runId", "commitId", "commitMessage"],
+            "required": ["runId", "commitId", "commitMessage"],
         },
     },
     "record_development_artifact": {
@@ -979,7 +1052,7 @@ TOOLS = {
                 "projectId": {"type": "integer"},
                 "environment": {"type": "string"},
             },
-            "required": ["apiBaseUrl", "tokenValue", "runId", "artifactType", "artifactName"],
+            "required": ["runId", "artifactType", "artifactName"],
         },
     },
     "delete_development_artifact": {
@@ -994,7 +1067,7 @@ TOOLS = {
                 "runId": {"type": "integer", "minimum": 1, "description": "The old artifact's developmentRunId returned by get_requirement_task; may differ from the latest development run."},
                 "artifactId": {"type": "integer", "minimum": 1, "description": "The exact artifact id verified in the current task's artifacts."},
             },
-            "required": ["apiBaseUrl", "tokenValue", "runId", "artifactId"],
+            "required": ["runId", "artifactId"],
         },
     },
     "submit_development_self_test": {
@@ -1016,7 +1089,7 @@ TOOLS = {
                 "commitSummary": {"type": "string"},
                 "artifactSummary": {"type": "string"},
             },
-            "required": ["apiBaseUrl", "tokenValue", "taskId", "result"],
+            "required": ["taskId", "result"],
         },
     },
     "mark_development_done": {
@@ -1030,7 +1103,7 @@ TOOLS = {
                 "tokenValue": {"type": "string"},
                 "taskId": {"type": "integer"},
             },
-            "required": ["apiBaseUrl", "tokenValue", "taskId"],
+            "required": ["taskId"],
         },
     },
     "health_check": {
@@ -1139,7 +1212,7 @@ def register_management_tool(name, description, method, path, *, id_key=None,
         properties["data"] = {"type": "object", "properties": fields,
                               "required": list(required), "additionalProperties": False}
     schema = {"type": "object", "properties": properties, "additionalProperties": False,
-              "required": ["apiBaseUrl", "tokenValue"] + ([id_key] if id_key else []) + (["data"] if fields is not None else [])}
+              "required": ([id_key] if id_key else []) + (["data"] if fields is not None else [])}
 
     def handler(arguments):
         validate_management_value(arguments, schema, name)
@@ -1172,7 +1245,7 @@ def register_management_tool(name, description, method, path, *, id_key=None,
                 raise ValueError("data.releaseBranch or non-empty data.branchPipelines is required.")
         if text_response:
             request = urllib.request.Request(api_base_url + target, headers=headers, method="GET")
-            with urllib.request.urlopen(request, timeout=20) as response:
+            with browser_login.open_request(request, timeout=20) as response:
                 return {"releaseOrderId": arguments[id_key], "markdown": response.read().decode("utf-8")}
         result = request_json(method, api_base_url + target, headers, payload)
         return {"success": True} if result is None and method == "DELETE" else result
@@ -1252,7 +1325,8 @@ def handle_request(message):
             result = TOOLS[name]["handler"](arguments)
             return rpc_result(message_id, content_response(result))
         except Exception as exception:
-            traceback.print_exc(file=sys.stderr)
+            if isinstance(exception, urllib.error.HTTPError) and exception.code == 401:
+                return rpc_error(message_id, -32000, "HTTP 401 登录失效，请调用 login_mergehub 重新授权。")
             return rpc_error(message_id, -32000, str(exception))
     if message_id is None:
         return None
@@ -1268,7 +1342,6 @@ def main():
             message = json.loads(line)
             response = handle_request(message)
         except Exception as exception:
-            traceback.print_exc(file=sys.stderr)
             response = rpc_error(None, -32700, str(exception))
         if response is not None:
             sys.stdout.write(json.dumps(response, ensure_ascii=False) + "\n")

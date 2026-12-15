@@ -1,6 +1,6 @@
 {
   "name": "mergehub-requirement-workflow",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Manage MergeHub requirements, release orders, task delivery and daily work records.",
   "author": {
     "name": "MergeHub"

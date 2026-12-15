@@ -10,7 +10,7 @@ https://github.com/2209319077/mergehub-codex-plugins
 
 ## Included Plugins
 
-- `mergehub-requirement-workflow` (0.2.0): Manage requirements and release orders, including publication, members, approvals, linked requirements, code checks and Markdown export. Pull tasks and docs, upload plans, record development runs, submit self-tests, complete tasks, and keep daily work records.
+- `mergehub-requirement-workflow` (0.3.0): Manage requirements and release orders, including publication, members, approvals, linked requirements, code checks and Markdown export. Pull tasks and docs, upload plans, record development runs, submit self-tests, complete tasks, and keep daily work records.
 
 See the [management guide](plugins/mergehub-requirement-workflow/skills/requirement-workflow/management-guide.md) for the 25 management and lookup tools. Updates merge provided fields into current server values; arrays replace in full. Existing backend permissions and lifecycle checks apply.
 
@@ -46,31 +46,23 @@ The underlying plugin name is:
 mergehub-requirement-workflow
 ```
 
-### 3. Configure MergeHub Access
+### 3. Connect in your browser
 
-The plugin needs the current MergeHub API address and your own login token.
-
-Recommended local development values:
-
-```bash
-export MERGEHUB_API_BASE_URL="http://127.0.0.1:8080"
-export MERGEHUB_TOKEN_NAME="satoken"
-export MERGEHUB_TOKEN_VALUE="<your-current-mergehub-token>"
-```
-
-For shared, staging, or production environments, replace `MERGEHUB_API_BASE_URL` with the target MergeHub backend URL.
-
-Do not commit tokens, passwords, cookies, or production secrets to any repository.
-
-### 4. Verify The Plugin
-
-After installation, ask Codex:
+After updating the MergeHub backend and web UI, ask Codex:
 
 ```text
-Pull my MergeHub requirement tasks.
+请连接 MergeHub，拉取我的任务。
 ```
 
-If the token and API URL are correct, Codex should be able to list tasks assigned to the current MergeHub user.
+The plugin opens https://merge-hub.rosettalab.top by default. Confirm your account in the local browser. Sign in with DingTalk or your account if prompted. Never paste a password or token into chat. The plugin must run on the same computer as the browser.
+
+For a different site, specify the HTTPS origin in the prompt. For split deployments, supply both `apiBaseUrl` and `webBaseUrl`. Local development uses http://127.0.0.1:8080 and http://127.0.0.1:5174 respectively.
+
+### 4. Check or revoke access
+
+Ask “查看 MergeHub 连接状态” or “断开 MergeHub”. The plugin session has the user's current permissions and lasts up to seven days. Web logout is independent. Disconnect before changing accounts. macOS stores the session in Keychain. Other POSIX hosts use a private browser-session.json file with mode 0600 in the workflow directory. Existing environment credentials and legacy worklog configuration are separate and are not removed by disconnect.
+
+The browser sends a one-use code to a random port on 127.0.0.1. The plugin exchanges it using the original PKCE verifier. Browser consent times out after five minutes. The code expires after 60 seconds. The current backend uses in-process Sa-Token storage, so both requests must reach the same instance. A multi-instance deployment needs shared session storage and atomic single-use code consumption.
 
 ### 5. Common Issues
 
@@ -84,8 +76,8 @@ If task listing fails:
 
 - Confirm MergeHub backend is reachable from the local machine.
 - Confirm `MERGEHUB_API_BASE_URL` has no trailing path such as `/api`.
-- Confirm `MERGEHUB_TOKEN_NAME` is `satoken` unless the backend uses a different Sa-Token header.
-- Refresh `MERGEHUB_TOKEN_VALUE` from a current MergeHub login session.
+- On 401, reconnect with `login_mergehub`. On 403, check the account's permissions.
+- Confirm both the website and the backend have been upgraded. Allow the browser to return to 127.0.0.1.
 
 ## Repository Layout
 

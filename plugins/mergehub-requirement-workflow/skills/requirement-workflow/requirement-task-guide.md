@@ -1,14 +1,8 @@
 # MergeHub Requirement Workflow Guide
 
-## 使用前信息
+## 首次连接
 
-每次使用需求任务工具时，向用户确认：
-
-- `apiBaseUrl`：例如 `http://127.0.0.1:8080`
-- `tokenValue`：用户当前 MergeHub 登录 token
-- `tokenName`：默认 `satoken`
-
-不要把 token 写入代码、提交信息、工作日志或文档。
+直接说“帮我拉取 MergeHub 的任务”。插件未连接或会话过期时，使用 `login_mergehub`，在本机浏览器核对站点与账号后确认。未登录可以先使用钉钉。通过 `mergehub_login_status` 查看当前连接，使用 `logout_mergehub` 断开。不要向对话发送令牌或密码。
 
 ## 推荐流程
 
@@ -64,9 +58,6 @@
 
 ```json
 {
-  "apiBaseUrl": "http://127.0.0.1:8080",
-  "tokenName": "satoken",
-  "tokenValue": "<用户现场提供>",
   "runId": 19,
   "artifactId": 73
 }
@@ -78,17 +69,12 @@
 
 ```json
 {
-  "apiBaseUrl": "http://127.0.0.1:8080",
-  "tokenName": "satoken",
-  "tokenValue": "<用户现场提供>",
   "taskId": 12
 }
 ```
 
 ```json
 {
-  "apiBaseUrl": "http://127.0.0.1:8080",
-  "tokenValue": "<用户现场提供>",
   "runId": 90,
   "artifactType": "FRONTEND_GUIDE",
   "artifactName": "REQ000006-frontend-integration-guide.md",
@@ -100,8 +86,6 @@
 
 ```json
 {
-  "apiBaseUrl": "http://127.0.0.1:8080",
-  "tokenValue": "<用户现场提供>",
   "runId": 90,
   "artifactType": "sql",
   "artifactName": "V20260820__add_release_index.sql",
@@ -113,9 +97,6 @@
 
 ```json
 {
-  "apiBaseUrl": "http://127.0.0.1:8080",
-  "tokenName": "satoken",
-  "tokenValue": "<用户现场提供>",
   "taskId": 12,
   "planContent": "实现方案正文",
   "riskSummary": "涉及订单导出 SQL 和权限菜单配置"
@@ -124,8 +105,6 @@
 
 ```json
 {
-  "apiBaseUrl": "http://127.0.0.1:8080",
-  "tokenValue": "<用户现场提供>",
   "taskId": 12,
   "requirementNo": "REQ000001",
   "branchType": "feature",
@@ -139,8 +118,6 @@
 
 ```json
 {
-  "apiBaseUrl": "http://127.0.0.1:8080",
-  "tokenValue": "<用户现场提供>",
   "taskId": 12,
   "developmentRunId": 90,
   "result": "passed",
