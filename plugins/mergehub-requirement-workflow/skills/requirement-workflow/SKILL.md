@@ -1,6 +1,6 @@
 ---
 name: requirement-workflow
-description: Use when creating, editing, publishing or closing MergeHub requirements, managing release orders and approvals, operating requirement tasks from Codex, uploading plans, syncing development progress, recording commits or artifacts, or recording Codex work items for MergeHub daily reports.
+description: Use when reporting, analyzing, fixing or verifying MergeHub bugs (Bug 清单、缺陷处理、人工审核), or when creating, editing, publishing or closing MergeHub requirements, managing release orders and approvals, operating requirement tasks from Codex, uploading plans, syncing development progress, recording commits or artifacts, or recording Codex work items for MergeHub daily reports.
 ---
 
 # MergeHub Requirement Workflow
@@ -16,6 +16,10 @@ Use the local plugin session for all MergeHub tools. Never ask for a satoken, br
 3. After connected, verify the account and continue the original read. For a write, first verify current server state and original authorization, especially if the account changed. Never replay an uncertain write. On cancellation, stop. On timeout or failure, report the status. HTTP 403 is a permissions issue.
 4. Use `mergehub_login_status` to check the connection and `logout_mergehub` when the user asks to disconnect or switch accounts. Only one browser session is active at a time. Browser login lasts up to seven days.
 
+## Bug workflow takes precedence over generic task instructions
+
+For any MergeHub Bug, read [bug-guide.md](bug-guide.md). Use a specific existing development task, never create a hotfix requirement. Before a human reviews the exact cause and solution in MergeHub and `start_bug_fix` succeeds, do read-only analysis only. Never act as the human reviewer, submit approval through another tool, edit code, or use the generic plan override. Do not automatically record or sync Bug work into daily reports or SP.
+
 ## Requirements and release orders
 
 Use the management tools described in [management-guide.md](management-guide.md) for requirements and release orders. Resolve numeric IDs with list/get tools before writes. Backend permissions and lifecycle rules apply.
@@ -25,7 +29,6 @@ Use the management tools described in [management-guide.md](management-guide.md)
 Record a work item when a task produces durable value:
 
 - implemented or changed code
-- fixed or diagnosed a bug
 - designed a feature or API
 - ran meaningful verification
 - changed configuration, schema, deployment, or release behavior

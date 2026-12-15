@@ -10,11 +10,13 @@ https://github.com/2209319077/mergehub-codex-plugins
 
 ## Included Plugins
 
-- `mergehub-requirement-workflow` (0.3.0): Manage requirements and release orders, including publication, members, approvals, linked requirements, code checks and Markdown export. Pull tasks and docs, upload plans, record development runs, submit self-tests, complete tasks, and keep daily work records.
+- `mergehub-requirement-workflow` (0.4.0): Manage requirements and release orders, including publication, members, approvals, linked requirements, code checks and Markdown export. Pull tasks and docs, upload plans, record development runs, submit self-tests, complete tasks, and keep daily work records.
 
 See the [management guide](plugins/mergehub-requirement-workflow/skills/requirement-workflow/management-guide.md) for the 25 management and lookup tools. Updates merge provided fields into current server values; arrays replace in full. Existing backend permissions and lifecycle checks apply.
 
 Run verification with `python3 -m unittest discover -s plugins/mergehub-requirement-workflow/tests -v`.
+
+See the [Bug workflow](plugins/mergehub-requirement-workflow/skills/requirement-workflow/bug-guide.md) for reporting, human approval, Git auto-fill, task delivery, and QA verification. Requires MergeHub and StarOps with the Bug module installed.
 
 ## Access Guide
 

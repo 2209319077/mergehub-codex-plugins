@@ -14,9 +14,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import browser_login
+import bug_tools
 
 DEFAULT_PLUGIN_NAME = "mergehub-requirement-workflow"
-DEFAULT_PLUGIN_VERSION = "0.3.0"
+DEFAULT_PLUGIN_VERSION = "0.4.0"
 
 
 def load_plugin_manifest():
@@ -1165,6 +1166,10 @@ def validate_management_value(value, schema, path):
         raise ValueError(f"{path} must have type {types}.")
     if value is None:
         return
+    if "enum" in schema and value not in schema["enum"]:
+        raise ValueError(f"{path} has an unsupported value.")
+    if type(value) is int and value > schema.get("maximum", value):
+        raise ValueError(f"{path} exceeds maximum.")
     if type(value) is int and value < schema.get("minimum", value):
         raise ValueError(f"{path} must be positive.")
     if isinstance(value, str) and len(value.strip()) < schema.get("minLength", 0):
@@ -1280,6 +1285,9 @@ register_management_tool("list_projects", "List projects to resolve project IDs 
 register_management_tool("list_project_repositories", "List repositories and branches for a project. Requires project:list.", "GET", "/api/projects/{id}/repositories", id_key="projectId", read_only=True)
 register_management_tool("list_users", "List users to resolve member and release owner IDs. Requires the backend user-list permission.", "GET", "/api/users", read_only=True)
 register_management_tool("list_project_configs", "List configurations to resolve configIds for a release order. Requires config:list.", "GET", "/api/project-configs", read_only=True)
+
+
+bug_tools.register(TOOLS, require_runtime_credentials, validate_management_value, request_json, BROWSER_STORE)
 
 
 def rpc_result(message_id, result):
