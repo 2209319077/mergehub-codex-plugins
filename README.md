@@ -10,13 +10,19 @@ https://github.com/2209319077/mergehub-codex-plugins
 
 ## Included Plugins
 
-- `mergehub-requirement-workflow` (0.4.0): Manage requirements and release orders, including publication, members, approvals, linked requirements, code checks and Markdown export. Pull tasks and docs, upload plans, record development runs, submit self-tests, complete tasks, and keep daily work records.
+- `mergehub-requirement-workflow` (0.5.0): Manage requirements and release orders, including publication, members, approvals, linked requirements, code checks and Markdown export. Pull tasks and docs, upload plans, record development runs, submit self-tests, complete tasks, and keep daily work records.
 
-See the [management guide](plugins/mergehub-requirement-workflow/skills/requirement-workflow/management-guide.md) for the 25 management and lookup tools. Updates merge provided fields into current server values; arrays replace in full. Existing backend permissions and lifecycle checks apply.
+See the [management guide](plugins/mergehub-requirement-workflow/skills/requirement-workflow/management-guide.md) for the management and lookup tools. Updates merge provided fields into current server values; arrays replace in full. Existing backend permissions and lifecycle checks apply.
 
 Run verification with `python3 -m unittest discover -s plugins/mergehub-requirement-workflow/tests -v`.
 
 See the [Bug workflow](plugins/mergehub-requirement-workflow/skills/requirement-workflow/bug-guide.md) for reporting, human approval, Git auto-fill, task delivery, and QA verification. Requires MergeHub and StarOps with the Bug module installed.
+
+## 产品经理创建需求
+
+在 Codex 打开业务项目后说“帮我创建需求，订单列表支持按门店批量导出，后端由李明负责”。插件先保存草稿，再询问是否需要文档预检。选择需要时，Codex 结合当前项目的实现和测试核对可行性。之后只追问缺少的角色，最后展示发布预览。选择保留草稿不会生成任务或通知成员。
+
+详见[产品经理流程](plugins/mergehub-requirement-workflow/skills/requirement-workflow/product-guide.md)。0.5.0 调整了 `publish_requirement` 的调用方式。旧客户端必须先调用 `prepare_requirement_publication`，取得用户对预览的明确同意后再传入 confirmationKey 和 confirmed=true。预览在当前插件进程内有效 15 分钟，发布前重新核对草稿和成员。后端没有原子版本校验，仍需避免在发布瞬间并发编辑。
 
 ## Access Guide
 

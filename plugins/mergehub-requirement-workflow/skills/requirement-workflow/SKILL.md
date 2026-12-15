@@ -1,6 +1,6 @@
 ---
 name: requirement-workflow
-description: Use when reporting, analyzing, fixing or verifying MergeHub bugs (Bug 清单、缺陷处理、人工审核), or when creating, editing, publishing or closing MergeHub requirements, managing release orders and approvals, operating requirement tasks from Codex, uploading plans, syncing development progress, recording commits or artifacts, or recording Codex work items for MergeHub daily reports.
+description: Use when reporting, analyzing, fixing or verifying MergeHub bugs (Bug 清单、缺陷处理、人工审核), or when creating, prechecking, staffing, publishing, editing or closing MergeHub requirements (产品经理、需求中心、创建需求、需求文档预检、分配前后端与测试、发布需求), managing release orders and approvals, operating requirement tasks from Codex, uploading plans, syncing development progress, recording commits or artifacts, or recording Codex work items for MergeHub daily reports.
 ---
 
 # MergeHub Requirement Workflow
@@ -19,6 +19,10 @@ Use the local plugin session for all MergeHub tools. Never ask for a satoken, br
 ## Bug workflow takes precedence over generic task instructions
 
 For any MergeHub Bug, read [bug-guide.md](bug-guide.md). Use a specific existing development task, never create a hotfix requirement. Before a human reviews the exact cause and solution in MergeHub and `start_bug_fix` succeeds, do read-only analysis only. Never act as the human reviewer, submit approval through another tool, edit code, or use the generic plan override. Do not automatically record or sync Bug work into daily reports or SP.
+
+## Product manager workflow
+
+For product requirements, read [product-guide.md](product-guide.md) before creating, prechecking, assigning or publishing. Save the draft first. Ask whether to precheck the PRD. If yes, Codex must inspect the current business project and return an evidence-based feasibility and acceptance review. Ask only for missing frontend, backend and testing owners. Explicitly distinguish “not involved” from “undecided”. Preview the final draft, then ask separately whether to publish. Never publish without an affirmative answer to that exact preview. No reply means keep the draft.
 
 ## Requirements and release orders
 

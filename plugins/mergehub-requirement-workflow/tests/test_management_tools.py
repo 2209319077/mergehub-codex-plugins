@@ -33,6 +33,8 @@ class ManagementTests(unittest.TestCase):
                              'projectId': 2, 'projectIds': [2], 'status': 'draft',
                              'members': [{'id': 5, 'userId': 3, 'roleType': 'backend_dev', 'roleName': '后端'}],
                              'branchPipelines': [{'projectRepositoryId': 6, 'branchName': 'release/a', 'pipelineUrl': 'https://example.com/1'}]}
+                    if self.path == '/api/users/options':
+                        value = [{'id': 3, 'username': 'test', 'displayName': '测试用户', 'enabled': True}]
                     if self.command == 'GET' and self.path == '/api/release-orders':
                         value = [value]
                     result = json.dumps(value if self.command == 'GET' else payload).encode()
@@ -89,6 +91,13 @@ class ManagementTests(unittest.TestCase):
         ]
         for name, args, method, path in cases:
             with self.subTest(tool=name):
+                if name == 'publish_requirement':
+                    def parse(response):
+                        return json.loads(response['result']['content'][0]['text'])
+                    draft = parse(self.call('get_requirement', requirementId=9))
+                    preview = parse(self.call('prepare_requirement_publication', requirementId=9, precheck='skipped',
+                                              notInvolved=['testing', 'frontend_dev'], draftKey=draft['workflow']['draftKey']))
+                    args = {**args, 'confirmed': True, 'confirmationKey': preview['confirmationKey']}
                 response = self.call(name, **args)
                 self.assertNotIn('error', response)
                 self.assertEqual(self.requests[-1][:3], (method, path, 'test-only-token'))
@@ -139,7 +148,7 @@ class ManagementTests(unittest.TestCase):
     def test_http_error_is_reported_without_retry(self):
         import urllib.error
         with patch.object(server, 'request_json', side_effect=urllib.error.HTTPError('http://localhost', 403, 'Forbidden', {}, None)) as request:
-            result = self.call('publish_requirement', requirementId=9)
+            result = self.call('close_requirement', requirementId=9)
         self.assertIn('403', result['error']['message'])
         self.assertEqual(request.call_count, 1)
 

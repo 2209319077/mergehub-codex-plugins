@@ -4,11 +4,15 @@
 
 ## 需求
 
+创建、预检、分配和发布请先读 [产品经理流程](product-guide.md)。预检无需开启评审会。
+
 - `list_requirements`、`get_requirement(requirementId)` 查询需求和编号、状态、成员及任务。
-- `create_requirement(data)` 创建功能需求草稿，缺陷请走 [Bug 清单](bug-guide.md)。至少填写 `title`。其他字段为 `requirementType`、`description`、`documentUrl`、`priority`、`expectedReleaseAt`、`needReviewMeeting`、`members`。
+- `create_requirement(data)` 创建功能需求草稿，缺陷请走 [Bug 清单](bug-guide.md)。至少填写 `title`。其他字段为 `requirementType`、`description`、`documentUrl`、`priority`、`expectedReleaseAt`、`members`。
 - `update_requirement(requirementId, data)` 编辑草稿或评审中的需求，先读取现有值，再合并指定字段。已发布需求调整人员用 `update_requirement_members`。
-- `update_requirement_members(requirementId, data.members)` 替换完整成员列表。成员使用 `userId`、`roleType`、可选 `roleName`，角色例如 `backend_dev`、`frontend_dev`、`testing`。先查询 `list_users` 解析真实用户 ID，保留仍需参与的成员。后端可能创建任务并通知成员。
-- `publish_requirement` 发布需求并生成任务、通知成员。`close_requirement` 关闭需求。只在用户要求相应动作时调用。
+- `update_requirement_members(requirementId, data.members)` 替换完整成员列表。成员使用 `userId`、`roleType`、可选 `roleName`，角色例如 `backend_dev`、`frontend_dev`、`testing`。先查询 `find_requirement_people` 解析真实用户 ID，保留仍需参与的成员。后端可能创建任务并通知成员。
+- `prepare_requirement_precheck` 读取待分析的最新正文，Codex 根据当前业务项目完成预检。
+- `find_requirement_people` 查询启用账号，`add_requirement_members` 追加草稿成员并保留已有人员。
+- `prepare_requirement_publication` 核对人员并生成发布预览。预览后取得用户明确授权才调用 `publish_requirement` 生成任务并通知成员。`close_requirement` 关闭需求。只在用户要求相应动作时调用。
 - `list_requirement_tasks_for_requirement(requirementId)` 查询该需求下全部任务。既有 `list_requirement_tasks` 仍查询当前用户的任务。
 
 ## 上线单

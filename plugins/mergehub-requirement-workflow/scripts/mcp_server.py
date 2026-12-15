@@ -15,9 +15,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import browser_login
 import bug_tools
+import requirement_tools
 
 DEFAULT_PLUGIN_NAME = "mergehub-requirement-workflow"
-DEFAULT_PLUGIN_VERSION = "0.4.0"
+DEFAULT_PLUGIN_VERSION = "0.5.0"
 
 
 def load_plugin_manifest():
@@ -1253,6 +1254,8 @@ def register_management_tool(name, description, method, path, *, id_key=None,
             with browser_login.open_request(request, timeout=20) as response:
                 return {"releaseOrderId": arguments[id_key], "markdown": response.read().decode("utf-8")}
         result = request_json(method, api_base_url + target, headers, payload)
+        if name in {"create_requirement", "get_requirement", "update_requirement"}:
+            return requirement_tools.with_workflow(result, created=name == "create_requirement")
         return {"success": True} if result is None and method == "DELETE" else result
 
     TOOLS[name] = {"description": description, "handler": handler, "schema": schema,
@@ -1262,10 +1265,9 @@ def register_management_tool(name, description, method, path, *, id_key=None,
 
 register_management_tool("list_requirements", "List requirements and their IDs, numbers, status and members. Requires requirement:list.", "GET", "/api/requirements", read_only=True)
 register_management_tool("get_requirement", "Read a requirement by numeric ID, including members and tasks. Requires requirement:list.", "GET", "/api/requirements/{id}", id_key="requirementId", read_only=True)
-register_management_tool("create_requirement", "Create a draft requirement. Dates use YYYY-MM-DDTHH:mm:ss. Members use userId and roleType such as backend_dev, frontend_dev or testing. Requires requirement:create.", "POST", "/api/requirements", fields=REQUIREMENT_FIELDS, required=("title",))
+register_management_tool("create_requirement", "Create only the draft. Ask whether to precheck against the current project, collect missing assignees, then ask separately before publishing. Follow product-guide.md. Dates use YYYY-MM-DDTHH:mm:ss. Members use userId and roleType such as backend_dev, frontend_dev or testing. Requires requirement:create.", "POST", "/api/requirements", fields=REQUIREMENT_FIELDS, required=("title",))
 register_management_tool("update_requirement", "Edit a draft/reviewing requirement. Reads current values and merges supplied data. Arrays replace in full, null clears nullable fields. Requires requirement:list and requirement:update.", "PUT", "/api/requirements/{id}", id_key="requirementId", fields=REQUIREMENT_FIELDS, merge_existing=True)
-register_management_tool("update_requirement_members", "Replace the entire member list, including after publication. Read members first and preserve those still needed. May create tasks and send notifications. Requires requirement:update.", "PUT", "/api/requirements/{id}/members", id_key="requirementId", fields={"members": MEMBERS_SCHEMA}, required=("members",), destructive=True)
-register_management_tool("publish_requirement", "Publish a requirement, generating tasks and notifications. Call when the user requests publication. Requires requirement:publish.", "POST", "/api/requirements/{id}/publish", id_key="requirementId")
+register_management_tool("update_requirement_members", "Replace the entire member list for a published requirement only. For drafts use add_requirement_members or update_requirement. Read members first and preserve those still needed. May create tasks and send notifications. Requires requirement:update.", "PUT", "/api/requirements/{id}/members", id_key="requirementId", fields={"members": MEMBERS_SCHEMA}, required=("members",), destructive=True)
 register_management_tool("close_requirement", "Close a requirement and its task workflow when requested. Requires requirement:update.", "POST", "/api/requirements/{id}/close", id_key="requirementId", destructive=True)
 register_management_tool("list_requirement_tasks_for_requirement", "List all tasks under a requirement. Requires requirement:task:list.", "GET", "/api/requirements/{id}/tasks", id_key="requirementId", read_only=True)
 register_management_tool("list_release_orders", "List release orders with full details. Requires release:list.", "GET", "/api/release-orders", read_only=True)
@@ -1287,6 +1289,8 @@ register_management_tool("list_users", "List users to resolve member and release
 register_management_tool("list_project_configs", "List configurations to resolve configIds for a release order. Requires config:list.", "GET", "/api/project-configs", read_only=True)
 
 
+requirement_tools.register(TOOLS, require_runtime_credentials, validate_management_value, request_json,
+                           CREDENTIAL_FIELDS, editable_payload, REQUIREMENT_FIELDS)
 bug_tools.register(TOOLS, require_runtime_credentials, validate_management_value, request_json, BROWSER_STORE)
 
 
