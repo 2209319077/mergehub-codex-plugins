@@ -19,9 +19,9 @@
 7. 按返回的 `developmentBranch` 创建开发分支。
 8. 开发中用 `sync_development_progress` 同步进度。
 9. 每个 commit message 必须包含 `REQ000001`。调用 `record_development_commit` 时建议传 `requirementNo` 做本地校验。
-10. SQL、Nacos、XXL-JOB、开关、配置等产物用 `record_development_artifact` 回传。先检查任务已有产物；产物更新时，必须用 `delete_development_artifact` 删除准确的旧产物，成功后再上传完整新产物，内容无变化则跳过。只要 `hasChange` 不是 `false`，必须把可直接交付、审核或执行的完整原文放入 `artifactContent`，不能只上传摘要、节选、diff、省略内容或外链。
-11. 开发结束时可以用 `sync_development_progress` 把 development run 更新为 `completed`，但这只代表本次开发运行结束，不代表需求任务完成。
-12. 调用 `submit_development_self_test` 如实提交自测结果。仅在用户明确要求提测且自测通过后调用 `mark_development_done`，保留测试通知。
+10. 研发交付时先阅读[交付规范](delivery-guide.md)。按实际变更准备前端对接文档、SQL 和 Nacos 增量，准备测试范围并执行自测。XXL-JOB、开关等额外产物使用 `record_development_artifact`。
+11. 调用 `submit_development_self_test`，传当前任务、运行和结构化 `delivery`。插件生成测试范围、自测报告，连同适用的三类文件一并同步和校验。登记自测成功后可用 `sync_development_progress` 将本次运行置为 `completed`，任务状态保持不变。
+12. 仅用户明确要求提测且自测通过时，重新确认实际变更，传 `taskId`、`developmentRunId` 和 `changes` 调用 `mark_development_done`，保留测试通知。
 13. 用户要求合入测试或 dev 分支时，按 [联调流程](SKILL.md#合入测试分支与任务完成) 核对任务与分支。实际合入后用 `mark_task_integrating` 核验并进入联调中。要求推送时必须核验远端。合并请求尚未合入、冲突或推送失败时不改状态。
 14. 上线单创建或补充关联需求时，所有新关联需求下的研发、测试等任务由服务端统一完成，保留真实测试结论和阻塞问题。
 
@@ -34,7 +34,7 @@
 - `function_slug` 只能包含小写字母、数字和下划线。
 - commit message 必须包含 `REQ000001` 或 `[REQ000001]`。
 
-## 产物上传规则
+## 额外产物上传规则
 
 - 产物有更新时，先删除原产物，再上传完整新产物；不能只追加同名记录。
 - 先调用 `get_requirement_task` 获取当前任务的 `artifacts`，结合文件名、类型、项目、环境确认准确旧产物。删除参数 `artifactId` 取旧产物的 `id`，`runId` 取旧产物自身的 `developmentRunId`，不能默认使用最新运行 ID，更不能删除其他任务的同名产物；目标有歧义时先核实。
@@ -76,28 +76,6 @@
 
 ```json
 {
-  "runId": 90,
-  "artifactType": "FRONTEND_GUIDE",
-  "artifactName": "REQ000006-frontend-integration-guide.md",
-  "hasChange": true,
-  "artifactContent": "# 前端接入与联调说明\n\n## 必须实现\n\n1. 新增统一登录入口。\n2. 使用一次性 code 换取 Token。\n\n## 验证\n\n- 登录成功后可正常进入系统。",
-  "environment": "all"
-}
-```
-
-```json
-{
-  "runId": 90,
-  "artifactType": "sql",
-  "artifactName": "V20260820__add_release_index.sql",
-  "hasChange": true,
-  "artifactContent": "ALTER TABLE mh_release_order\n    ADD INDEX idx_mh_release_order_project_status_time (project_id, status, planned_at);",
-  "environment": "production"
-}
-```
-
-```json
-{
   "taskId": 12,
   "planContent": "实现方案正文",
   "riskSummary": "涉及订单导出 SQL 和权限菜单配置"
@@ -117,15 +95,12 @@
 }
 ```
 
+[自测及产物参数示例](delivery-guide.md)。通过后，若重新核对确认本次三项均不涉及，提测参数示例如下。
+
 ```json
 {
   "taskId": 12,
   "developmentRunId": 90,
-  "result": "passed",
-  "environment": "local",
-  "scopeSummary": "本次需求涉及的接口、页面和回归范围",
-  "testPoints": "自测点列表",
-  "commitSummary": "已登记的 commit 摘要",
-  "artifactSummary": "SQL、配置、开关等产物摘要"
+  "changes": {"frontend": false, "sql": false, "nacos": false}
 }
 ```

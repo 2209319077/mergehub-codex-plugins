@@ -10,13 +10,19 @@ https://github.com/2209319077/mergehub-codex-plugins
 
 ## Included Plugins
 
-- `mergehub-requirement-workflow` (0.7.0): Manage requirements and release orders, including publication, members, approvals, linked requirements, code checks and Markdown export. Pull tasks and docs, upload plans, record development runs, submit self-tests, verify integration merges, complete tasks on release linking, and keep daily work records.
+- `mergehub-requirement-workflow` (0.8.0): Manage requirements and release orders, including publication, members, approvals, linked requirements, code checks and Markdown export. Pull tasks and docs, upload plans, record development runs, submit self-tests, verify integration merges, complete tasks on release linking, and keep daily work records.
 
 See the [management guide](plugins/mergehub-requirement-workflow/skills/requirement-workflow/management-guide.md) for the management and lookup tools. Updates merge provided fields into current server values; arrays replace in full. Existing backend permissions and lifecycle checks apply.
 
 Run verification with `python3 -m unittest discover -s plugins/mergehub-requirement-workflow/tests -v`.
 
 See the [Bug workflow](plugins/mergehub-requirement-workflow/skills/requirement-workflow/bug-guide.md) for reporting, human approval, Git auto-fill, task delivery, and QA verification. Requires MergeHub and StarOps with the Bug module installed.
+
+## 研发交付 0.8.0
+
+在研发任务中说“完成本次自测并整理交付产物”。插件按统一模板生成 `测试范围.md` 和 `自测报告.md`，按需交付 `前端对接文档.md`、`SQL变更.sql`、`nacos配置变更.yml`。明确说“提测”时插件重新核对当前运行的文件和自测结论。
+
+本次更新仅涉及插件。直接调用 MCP 的客户端需要更新 `submit_development_self_test` 的 `delivery`、`developmentRunId`、`environment` 和 `mark_development_done` 的 `developmentRunId`、`changes`。详见[研发交付规范和示例](plugins/mergehub-requirement-workflow/skills/requirement-workflow/delivery-guide.md)。历史记录不迁移。
 
 ## 产品经理创建需求
 

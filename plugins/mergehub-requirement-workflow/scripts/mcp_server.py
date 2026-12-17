@@ -16,11 +16,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import browser_login
 import bug_tools
 import integration
+import development_delivery as delivery
 import requirement_tools
 import qa_tools
 
 DEFAULT_PLUGIN_NAME = "mergehub-requirement-workflow"
-DEFAULT_PLUGIN_VERSION = "0.7.0"
+DEFAULT_PLUGIN_VERSION = "0.8.0"
 
 
 def load_plugin_manifest():
@@ -76,6 +77,12 @@ def ensure_storage():
             )
             """
         )
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS development_runs (
+                origin TEXT NOT NULL, run_id INTEGER NOT NULL, task_id INTEGER NOT NULL,
+                project_id INTEGER, PRIMARY KEY (origin, run_id)
+            )
+        """)
         connection.commit()
 
 
@@ -632,6 +639,28 @@ def tool_submit_requirement_plan(arguments):
     return request_json("POST", f"{api_base_url}/api/codex/tasks/{task_id}/plans", headers, payload)
 
 
+def remember_run(api, run):
+    # The task detail endpoint only exposes runs that already have artifacts.
+    if isinstance(run, dict) and run.get("id") and run.get("taskId"):
+        with connect() as db:
+            db.execute("INSERT OR REPLACE INTO development_runs (origin, run_id, task_id, project_id) VALUES (?, ?, ?, ?)",
+                       (api, run["id"], run["taskId"], run.get("projectId")))
+    return run
+
+
+def check_delivery_run(api, task, args):
+    run_id = args["developmentRunId"]
+    with connect() as db:
+        binding = db.execute("SELECT task_id, project_id FROM development_runs WHERE origin=? AND run_id=?",
+                             (api, run_id)).fetchone()
+    if binding:
+        if binding["task_id"] != args["taskId"] or (binding["project_id"] and args.get("projectId")
+                                                    and binding["project_id"] != args["projectId"]):
+            raise ValueError("开发运行与任务或项目不符，请核对 developmentRunId")
+    elif not any(item.get("developmentRunId") == run_id for item in task.get("artifacts") or []):
+        raise ValueError("当前任务没有该运行的产物，且本机没有对应的启动或进度记录。请核对开发运行归属。")
+
+
 def tool_start_development_run(arguments):
     api_base_url, headers = require_runtime_credentials(arguments)
     task_id = arguments.get("taskId") or arguments.get("task_id")
@@ -660,7 +689,8 @@ def tool_start_development_run(arguments):
         "functionSlug": function_slug,
         "codexSessionId": normalize_text(arguments.get("codexSessionId") or arguments.get("codex_session_id"), max_length=200),
     }
-    return request_json("POST", f"{api_base_url}/api/codex/tasks/{task_id}/development-runs", headers, payload)
+    run = request_json("POST", f"{api_base_url}/api/codex/tasks/{task_id}/development-runs", headers, payload)
+    return remember_run(api_base_url, run)
 
 
 def tool_sync_development_progress(arguments):
@@ -672,7 +702,8 @@ def tool_sync_development_progress(arguments):
         "runStatus": normalize_text(arguments.get("runStatus") or arguments.get("run_status"), max_length=80),
         "progressSummary": normalize_text(arguments.get("progressSummary") or arguments.get("progress_summary"), max_length=4000),
     }
-    return request_json("PATCH", f"{api_base_url}/api/codex/development-runs/{run_id}", headers, payload)
+    run = request_json("PATCH", f"{api_base_url}/api/codex/development-runs/{run_id}", headers, payload)
+    return remember_run(api_base_url, run)
 
 
 def tool_record_development_commit(arguments):
@@ -717,6 +748,8 @@ def tool_record_development_artifact(arguments):
         "projectId": arguments.get("projectId") or arguments.get("project_id"),
         "environment": normalize_text(arguments.get("environment"), max_length=80),
     }
+    if payload["artifactName"] in delivery.TYPES:
+        raise ValueError("标准研发产物请通过 submit_development_self_test 统一生成和更新")
     return request_json("POST", f"{api_base_url}/api/codex/development-runs/{run_id}/artifacts", headers, payload)
 
 
@@ -731,24 +764,29 @@ def tool_delete_development_artifact(arguments):
 
 
 def tool_submit_development_self_test(arguments):
-    api_base_url, headers = require_runtime_credentials(arguments)
-    task_id = arguments.get("taskId") or arguments.get("task_id")
-    result = normalize_text(arguments.get("result"), max_length=80)
-    if task_id is None:
-        raise ValueError("taskId is required.")
-    if not result:
-        raise ValueError("result is required.")
+    validate_management_value(arguments, TOOLS["submit_development_self_test"]["schema"], "submit_development_self_test")
+    api, headers = require_runtime_credentials(arguments)
+    task_url = f"{api}/api/codex/tasks/{arguments['taskId']}"
+    artifacts_url = f"{api}/api/codex/development-runs/{arguments['developmentRunId']}/artifacts"
+    task = request_json("GET", task_url, headers)
+    check_delivery_run(api, task, arguments)
+    files = delivery.sync(
+        task, arguments,
+        read_task=lambda: request_json("GET", task_url, headers),
+        delete=lambda run, item: request_json("DELETE", f"{api}/api/codex/development-runs/{run}/artifacts/{item}", headers),
+        upload=lambda payload: request_json("POST", artifacts_url, headers, payload),
+    )
     payload = {
-        "developmentRunId": arguments.get("developmentRunId") or arguments.get("development_run_id"),
-        "result": result,
-        "environment": normalize_text(arguments.get("environment"), max_length=80),
-        "scopeSummary": normalize_text(arguments.get("scopeSummary") or arguments.get("scope_summary"), max_length=4000),
-        "testPoints": normalize_text(arguments.get("testPoints") or arguments.get("test_points"), max_length=8000),
-        "evidenceUrl": normalize_text(arguments.get("evidenceUrl") or arguments.get("evidence_url"), max_length=1000),
-        "commitSummary": normalize_text(arguments.get("commitSummary") or arguments.get("commit_summary"), max_length=4000),
-        "artifactSummary": normalize_text(arguments.get("artifactSummary") or arguments.get("artifact_summary"), max_length=4000),
+        "developmentRunId": arguments["developmentRunId"],
+        "result": arguments["result"],
+        "environment": normalize_text(arguments["environment"], max_length=80),
+        "scopeSummary": normalize_text(arguments.get("scopeSummary") or arguments["delivery"]["preparation"], max_length=4000),
+        "testPoints": normalize_text(arguments.get("testPoints") or files[delivery.REPORT], max_length=8000),
+        "evidenceUrl": normalize_text(arguments.get("evidenceUrl"), max_length=1000),
+        "commitSummary": normalize_text(arguments.get("commitSummary") or arguments["delivery"]["version"], max_length=4000),
+        "artifactSummary": normalize_text(arguments.get("artifactSummary") or "、".join(files), max_length=4000),
     }
-    return request_json("POST", f"{api_base_url}/api/codex/tasks/{task_id}/self-tests", headers, payload)
+    return request_json("POST", f"{task_url}/self-tests", headers, payload)
 
 
 def tool_mark_task_integrating(arguments):
@@ -761,11 +799,11 @@ def tool_mark_task_integrating(arguments):
 
 
 def tool_mark_development_done(arguments):
-    api_base_url, headers = require_runtime_credentials(arguments)
-    task_id = arguments.get("taskId") or arguments.get("task_id")
-    if task_id is None:
-        raise ValueError("taskId is required.")
-    return request_json("POST", f"{api_base_url}/api/codex/tasks/{task_id}/dev-done", headers)
+    validate_management_value(arguments, TOOLS["mark_development_done"]["schema"], "mark_development_done")
+    api, headers = require_runtime_credentials(arguments)
+    task_url = f"{api}/api/codex/tasks/{arguments['taskId']}"
+    delivery.verify(request_json("GET", task_url, headers), arguments)
+    return request_json("POST", f"{task_url}/dev-done", headers)
 
 
 def tool_sync_to_mergehub(arguments):
@@ -1050,7 +1088,7 @@ TOOLS = {
         },
     },
     "record_development_artifact": {
-        "description": "Record a complete development artifact for a MergeHub Codex run. First get_requirement_task to inspect existing artifacts. When updating one, prepare the complete new content, identify the exact old artifact id and its developmentRunId in this task, then delete_development_artifact and record the replacement only after deletion succeeds. Stop on deletion failure or uncertain outcome; do not blindly upload or delete same-named artifacts from other tasks. Skip unchanged artifacts. For every changed artifact, artifactContent must contain the full deliverable text, never only a summary, excerpt, diff, ellipsis, or external URL. Human-readable guides, API docs, deployment instructions, test reports, and migration notes must use complete GitHub-Flavored Markdown with MARKDOWN or a *_DOC/*_GUIDE artifact type; SQL, JSON, YAML, XML, properties, and CSV must remain in their complete native format.",
+        "description": "Use submit_development_self_test for the five standard files. Record a complete additional development artifact for a MergeHub Codex run. First get_requirement_task to inspect existing artifacts. When updating one, prepare the complete new content, identify the exact old artifact id and its developmentRunId in this task, then delete_development_artifact and record the replacement only after deletion succeeds. Stop on deletion failure or uncertain outcome; do not blindly upload or delete same-named artifacts from other tasks. Skip unchanged artifacts. For every changed artifact, artifactContent must contain the full deliverable text, never only a summary, excerpt, diff, ellipsis, or external URL. Human-readable guides, API docs, deployment instructions, test reports, and migration notes must use complete GitHub-Flavored Markdown with MARKDOWN or a *_DOC/*_GUIDE artifact type; SQL, JSON, YAML, XML, properties, and CSV must remain in their complete native format.",
         "handler": tool_record_development_artifact,
         "schema": {
             "type": "object",
@@ -1086,7 +1124,7 @@ TOOLS = {
         },
     },
     "submit_development_self_test": {
-        "description": "Submit the developer self-test result for a MergeHub requirement task. Report the real result. Only a passing result permits an explicit test handoff.",
+        "description": "研发交付必用。先读 delivery-guide.md，按实际需求及代码判断三类变更。自动生成测试范围.md、自测报告.md，按需同步前端对接文档.md、SQL变更.sql、nacos配置变更.yml。回读校验后登记真实自测结果，不自动提测。",
         "handler": tool_submit_development_self_test,
         "schema": {
             "type": "object",
@@ -1094,17 +1132,19 @@ TOOLS = {
                 "apiBaseUrl": {"type": "string"},
                 "tokenName": {"type": "string"},
                 "tokenValue": {"type": "string"},
-                "taskId": {"type": "integer"},
-                "developmentRunId": {"type": "integer"},
-                "result": {"type": "string", "description": "Self-test result, usually passed, failed, or blocked."},
-                "environment": {"type": "string"},
+                "taskId": {"type": "integer", "minimum": 1},
+                "developmentRunId": {"type": "integer", "minimum": 1},
+                "projectId": {"type": "integer", "minimum": 1},
+                "delivery": delivery.DELIVERY,
+                "result": {"type": "string", "enum": list(delivery.RESULTS)},
+                "environment": delivery.text("实际自测环境，仅用于自测报告和自测记录"),
                 "scopeSummary": {"type": "string"},
                 "testPoints": {"type": "string"},
                 "evidenceUrl": {"type": "string"},
                 "commitSummary": {"type": "string"},
                 "artifactSummary": {"type": "string"},
             },
-            "required": ["taskId", "result"],
+            "additionalProperties": False, "required": ["taskId", "developmentRunId", "result", "environment", "delivery"],
         },
     },
     "mark_task_integrating": {
@@ -1126,7 +1166,7 @@ TOOLS = {
         },
     },
     "mark_development_done": {
-        "description": "仅在明确要求提测且研发自测通过后使用。此操作是提测，不是任务完成。合入测试分支用 mark_task_integrating。",
+        "description": "仅在明确要求提测且研发自测通过后使用。重新核对当前运行、前端、SQL 和 Nacos 影响，回读校验标准产物。此操作是提测，不是任务完成。合入测试分支用 mark_task_integrating。",
         "handler": tool_mark_development_done,
         "schema": {
             "type": "object",
@@ -1134,9 +1174,11 @@ TOOLS = {
                 "apiBaseUrl": {"type": "string"},
                 "tokenName": {"type": "string"},
                 "tokenValue": {"type": "string"},
-                "taskId": {"type": "integer"},
+                "taskId": {"type": "integer", "minimum": 1},
+                "developmentRunId": {"type": "integer", "minimum": 1},
+                "changes": delivery.CHANGES,
             },
-            "required": ["taskId"],
+            "additionalProperties": False, "required": ["taskId", "developmentRunId", "changes"],
         },
     },
     "health_check": {

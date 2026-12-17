@@ -1,6 +1,6 @@
 {
   "name": "mergehub-requirement-workflow",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Review test cases, archive QA reports and manage MergeHub bugs with human review, requirements, release orders, task delivery and daily work records.",
   "author": {
     "name": "MergeHub"
@@ -9,7 +9,7 @@
   "interface": {
     "displayName": "MergeHub Requirement Workflow",
     "shortDescription": "Track bugs, deliver tasks, and manage requirements and releases.",
-    "longDescription": "Submit test cases for manual approval. Archive Markdown reports and screenshots on QA tasks, file linked defects and retest fixes. Track bugs under development tasks. Draft diagnostics, wait for human review of the exact cause and solution, capture Git changes and test evidence, then request QA verification. MergeHub Requirement Workflow connects Codex to MergeHub's requirement delivery loop: pull assigned requirement tasks, fetch the linked requirement description and document URL before planning, upload implementation plans, verify the latest plan is approved before creating development runs, require explicit user confirmation before direct development on an unapproved plan, sync progress, record commits and complete artifact contents with Markdown for human-readable documents and native formats for machine-applied files, submit developer self-tests, verify test branch merges for integration and complete tasks on release order linking, and keep structured Codex work records for MergeHub daily reports and SP evaluation. Create product drafts, offer a project-based PRD precheck, collect frontend, backend and QA owners, then confirm publication. Manage requirements, release orders, approvals, requirement links, code checks and Markdown exports. Resolve project, repository and user IDs through lookup tools.",
+    "longDescription": "Submit test cases for manual approval. Archive Markdown reports and screenshots on QA tasks, file linked defects and retest fixes. Track bugs under development tasks. Draft diagnostics, wait for human review of the exact cause and solution, capture Git changes and test evidence, then request QA verification. MergeHub Requirement Workflow connects Codex to MergeHub's requirement delivery loop: pull assigned requirement tasks, fetch the linked requirement description and document URL before planning, upload implementation plans, verify the latest plan is approved before creating development runs, require explicit user confirmation before direct development on an unapproved plan, sync progress, record commits and complete artifact contents with Markdown for human-readable documents and native formats for machine-applied files, generate standard development deliverables, verify required files at handoff, submit developer self-tests, verify test branch merges for integration and complete tasks on release order linking, and keep structured Codex work records for MergeHub daily reports and SP evaluation. Create product drafts, offer a project-based PRD precheck, collect frontend, backend and QA owners, then confirm publication. Manage requirements, release orders, approvals, requirement links, code checks and Markdown exports. Resolve project, repository and user IDs through lookup tools.",
     "developerName": "MergeHub",
     "category": "Productivity",
     "capabilities": [

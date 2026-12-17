@@ -246,68 +246,12 @@ class RequirementToolTests(unittest.TestCase):
         self.assertIn(".md filename", tool["schema"]["properties"]["artifactName"]["description"])
         self.assertIn("Complete artifact text", tool["schema"]["properties"]["artifactContent"]["description"])
 
-    def test_submit_development_self_test_posts_to_codex_self_test_endpoint(self):
-        calls = []
-
-        def fake_request_json(method, url, headers, payload=None):
-            calls.append((method, url, headers, payload))
-            return {"id": 33, "taskId": 12, "developmentRunId": 90, "result": "passed"}
-
-        server.request_json = fake_request_json
-
-        response = server.tool_submit_development_self_test({
-            "apiBaseUrl": "http://127.0.0.1:8080",
-            "tokenValue": "token-1",
-            "taskId": 12,
-            "developmentRunId": 90,
-            "result": "passed",
-            "environment": "local",
-            "scopeSummary": "任务列表分页",
-            "testPoints": "priority 筛选",
-            "evidenceUrl": "http://example.test/self-test",
-            "commitSummary": "2 commits",
-            "artifactSummary": "无 SQL",
-        })
-
-        self.assertEqual(response["id"], 33)
-        self.assertEqual(calls, [(
-            "POST",
-            "http://127.0.0.1:8080/api/codex/tasks/12/self-tests",
-            {"satoken": "token-1"},
-            {
-                "developmentRunId": 90,
-                "result": "passed",
-                "environment": "local",
-                "scopeSummary": "任务列表分页",
-                "testPoints": "priority 筛选",
-                "evidenceUrl": "http://example.test/self-test",
-                "commitSummary": "2 commits",
-                "artifactSummary": "无 SQL",
-            },
-        )])
-
-    def test_mark_development_done_posts_to_codex_dev_done_endpoint(self):
-        calls = []
-
-        def fake_request_json(method, url, headers, payload=None):
-            calls.append((method, url, headers, payload))
-            return {"id": 12, "taskStatus": "dev_done"}
-
-        server.request_json = fake_request_json
-
-        response = server.tool_mark_development_done({
-            "apiBaseUrl": "http://127.0.0.1:8080",
-            "tokenValue": "token-1",
-            "taskId": 12,
-        })
-
-        self.assertEqual(response["taskStatus"], "dev_done")
-        self.assertEqual(calls, [(
-            "POST",
-            "http://127.0.0.1:8080/api/codex/tasks/12/dev-done",
-            {"satoken": "token-1"},
-            None,
-        )])
+    def test_self_test_and_handoff_require_current_delivery(self):
+        with patch.object(server, "request_json") as request:
+            for name in ("submit_development_self_test", "mark_development_done"):
+                with self.assertRaisesRegex(ValueError, "developmentRunId"):
+                    server.TOOLS[name]["handler"]({"taskId": 12})
+            request.assert_not_called()
 
     def test_get_requirement_document_fetches_requirement_by_task_id(self):
         calls = []

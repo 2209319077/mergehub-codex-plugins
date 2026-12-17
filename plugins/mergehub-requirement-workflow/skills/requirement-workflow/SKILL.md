@@ -1,6 +1,6 @@
 ---
 name: requirement-workflow
-description: Use for MergeHub QA (自动测试、测试用例、用例审核、测试截图、测试报告、Bug 回归), or when reporting, analyzing, fixing or verifying MergeHub bugs (Bug 清单、缺陷处理、人工审核), or when creating, prechecking, staffing, publishing, editing or closing MergeHub requirements (产品经理、需求中心、创建需求、需求文档预检、分配前后端与测试、发布需求), managing release orders and approvals, operating requirement tasks from Codex (把任务代码合并到测试分支、合到 dev、联调中、提测), uploading plans, syncing development progress, recording commits or artifacts, or recording Codex work items for MergeHub daily reports.
+description: Use for MergeHub QA (自动测试、测试用例、用例审核、测试截图、测试报告、Bug 回归), or when reporting, analyzing, fixing or verifying MergeHub bugs (Bug 清单、缺陷处理、人工审核), or when creating, prechecking, staffing, publishing, editing or closing MergeHub requirements (产品经理、需求中心、创建需求、需求文档预检、分配前后端与测试、发布需求), managing release orders and approvals, operating requirement tasks from Codex (把任务代码合并到测试分支、合到 dev、联调中、提测), uploading plans, syncing development progress, recording commits or artifacts (研发产物、前端对接文档、SQL 变更、Nacos 配置、测试范围、自测报告), or recording Codex work items for MergeHub daily reports.
 ---
 
 # MergeHub Requirement Workflow
@@ -68,9 +68,9 @@ Requirement-task tools are also available in this plugin:
    In that override path, the tool returns a direct-development context instead of creating a MergeHub development run.
 6. `sync_development_progress`: update development-run progress. `runStatus=completed` does not complete the task.
 7. `record_development_commit`: upload a commit; pass `requirementNo` to locally verify the commit message carries the requirement number.
-8. `record_development_artifact`: upload SQL, config, XXL-JOB, feature flag, or other delivery artifacts. Inspect existing task artifacts first; when updating an artifact, delete the exact old artifact successfully before uploading its replacement, and skip unchanged content. For every changed artifact, pass the complete deliverable text in `artifactContent`; never replace it with a summary, excerpt, diff, ellipsis, or external URL.
+8. `record_development_artifact`: upload additional delivery artifacts such as XXL-JOB or feature flags. Use the delivery workflow below for standard files. Inspect existing task artifacts first; when updating an artifact, delete the exact old artifact successfully before uploading its replacement, and skip unchanged content. For every changed artifact, pass the complete deliverable text in `artifactContent`; never replace it with a summary, excerpt, diff, ellipsis, or external URL.
 9. `delete_development_artifact`: delete one artifact using its exact `artifactId` and its own `developmentRunId` as `runId`. HTTP 204 with an empty body is success. Requires `requirement:artifact:write` and the current task assignee; admin does not bypass task ownership.
-10. `submit_development_self_test`: submit the developer self-test result for the task.
+10. `submit_development_self_test`: read [delivery-guide.md](delivery-guide.md), supply the structured delivery and real self-test results. This publishes standard files and verifies them before recording the self-test.
 11. `mark_task_integrating`: verify a successful merge and move the assigned development task from 研发中 to 联调中.
 12. `mark_development_done`: only for an explicit 提测 request after a passed self-test. This records a handoff and can notify testers. Never call it just because code was merged.
 
@@ -84,7 +84,14 @@ Before drafting or resubmitting an implementation plan, call `get_requirement_do
 - 发生冲突、合并或推送失败、只开了合并请求、尚未核实合入、目标为主干或生产分支时，不更新联调状态。分开报告 Git 结果与 MergeHub 状态。若仅状态同步失败，核对任务后重试同步，避免重复合并。
 - 自测、提测、测试通过及开发运行结束均不触发任务完成。新建上线单或给草稿新增关联需求时，服务端将新关联需求的全部任务置为已完成。无需逐项操作、补写测试通过或创建额外上线单。移除关联不会重开任务。
 
-## Artifact Content
+## 研发交付（必读）
+
+研发任务交付、整理产物、自测及正式提测前，读取 [delivery-guide.md](delivery-guide.md)。开发结束主动检查需求、代码实际变更和部署步骤，判断前端对接、数据库和 Nacos 影响。无需用户逐项提醒。未执行的检查如实记录。只做合并请求时不自动提测。
+
+- 由 `submit_development_self_test` 统一生成并同步 **测试范围.md、自测报告.md**，按需同时交付 **前端对接文档.md、SQL变更.sql、nacos配置变更.yml**。无需变更的字段显式传 null。不要另起文件名或重复调用单文件上传。禁止对历史运行补传或清理。
+- 仅在明确要求提测、当前自测成功且产物完整时，用当前 `developmentRunId` 和重新核对的 `changes` 调用 `mark_development_done`。缺件、校验失败或提交结果不明时先核实和补齐。不可跳过失败检查。
+
+## Additional Artifact Content
 
 For development artifact updates only (QA reports are immutable), **delete the old artifact, then upload the complete new artifact**:
 
