@@ -12,9 +12,15 @@ https://github.com/2209319077/mergehub-codex-plugins
 
 - `mergehub-requirement-workflow` (0.9.0): Explore ideas, verify interactive prototypes, and maintain paired PRDs. Manage requirements and release orders, including publication, members, approvals, linked requirements, code checks and Markdown export. Pull tasks and docs, upload plans, record development runs, submit self-tests, verify integration merges, complete tasks on release linking, and keep daily work records.
 
+## Friday 插件
+
+`friday-plugins/mergehub-requirement-workflow` 是从上述 Codex 插件复制改造的 Friday 版本，当前同步至 0.9.0：沿用 `SKILL.md`、全部 92 个 MCP 工具和本地 Python MCP 服务器，新增 Friday 配置文件与安装脚本。创意中心、需求、上线单、QA、Bug、研发交付、联调和每日工作记录在 Friday 中同样可用，面向用户的提示词已改为 Friday，后端 `/api/codex/...` 协议保持不变。安装、配置示例与创意中心说明见 [Friday 插件说明](friday-plugins/mergehub-requirement-workflow/README.md)。
+
 See the [management guide](plugins/mergehub-requirement-workflow/skills/requirement-workflow/management-guide.md) for the management and lookup tools. Updates merge provided fields into current server values; arrays replace in full. Existing backend permissions and lifecycle checks apply.
 
 Run verification with `python3 -m unittest discover -s plugins/mergehub-requirement-workflow/tests -v`.
+
+Friday 版本在 `friday-plugins/mergehub-requirement-workflow` 目录运行 `python3 -m unittest discover -s tests -v`（101 项测试）；加 `MERGEHUB_TEST_BROWSER=1` 可包含真实浏览器交互自测。
 
 See the [Bug workflow](plugins/mergehub-requirement-workflow/skills/requirement-workflow/bug-guide.md) for reporting, human approval, Git auto-fill, task delivery, and QA verification. Requires MergeHub and StarOps with the Bug module installed.
 
@@ -111,9 +117,12 @@ If task listing fails:
 ```text
 .agents/plugins/marketplace.json
 plugins/mergehub-requirement-workflow/
+friday-plugins/mergehub-requirement-workflow/
 ```
 
 Codex reads `.agents/plugins/marketplace.json`, then resolves the plugin from `./plugins/mergehub-requirement-workflow`.
+
+Friday reads `friday-plugin.json` and the skill under `friday-plugins/mergehub-requirement-workflow/skills/requirement-workflow/`; `scripts/install_friday.py` registers the local MCP server and skill path in the Friday profile.
 
 ## 研发联调和上线单关联 0.7.0
 

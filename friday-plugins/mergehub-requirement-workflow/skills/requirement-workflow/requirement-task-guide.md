@@ -1,0 +1,106 @@
+# MergeHub Requirement Workflow Guide
+
+## 首次连接
+
+直接说“帮我拉取 MergeHub 的任务”。插件未连接或会话过期时，使用 `login_mergehub`，在本机浏览器核对站点与账号后确认。未登录可以先使用钉钉。通过 `mergehub_login_status` 查看当前连接，使用 `logout_mergehub` 断开。不要向对话发送令牌或密码。
+
+## 推荐流程
+
+1. 使用 `list_requirement_tasks` 获取分配给当前用户的需求任务。
+2. 让用户选择要实现的任务和目标项目/仓库。
+3. 调用 `get_requirement_document` 读取需求正文、需求文档链接、关联成员和任务；优先传 `taskId`，也可以传 `requirementId`、`requirementNo` 或 `requirementUuid`。
+4. 基于读取到的最新需求内容生成实现方案，再调用 `submit_requirement_plan` 回传 MergeHub。
+5. 等任务负责人在 MergeHub 确认方案。
+6. 调用 `start_development_run`，传入 `branchType`、`functionSlug`、`projectId`、`repositoryId`、`baseBranch`。
+   工具会先获取任务并检查 `latestPlan.planStatus` 是否为 `approved`。
+   如果方案未通过或不存在，必须先问用户：`MergeHub 方案未通过，是否确认无视未通过的实现方案直接开发？`
+   只有用户明确确认后，才能再次调用 `start_development_run` 并传入 `ignoreUnapprovedPlan: true`。
+   该绕过路径不会创建 MergeHub development run，只返回本地直接开发上下文和规范分支名；后续进度、commit、产物同步需要等方案通过并补建 run 后再绑定。
+7. 按返回的 `developmentBranch` 创建开发分支。
+8. 开发中用 `sync_development_progress` 同步进度。
+9. 每个 commit message 必须包含 `REQ000001`。调用 `record_development_commit` 时建议传 `requirementNo` 做本地校验。
+10. 研发交付时先阅读[交付规范](delivery-guide.md)。按实际变更准备前端对接文档、SQL 和 Nacos 增量，准备测试范围并执行自测。XXL-JOB、开关等额外产物使用 `record_development_artifact`。
+11. 调用 `submit_development_self_test`，传当前任务、运行和结构化 `delivery`。插件生成测试范围、自测报告，连同适用的三类文件一并同步和校验。登记自测成功后可用 `sync_development_progress` 将本次运行置为 `completed`，任务状态保持不变。
+12. 仅用户明确要求提测且自测通过时，重新确认实际变更，传 `taskId`、`developmentRunId` 和 `changes` 调用 `mark_development_done`，保留测试通知。
+13. 用户要求合入测试或 dev 分支时，按 [联调流程](SKILL.md#合入测试分支与任务完成) 核对任务与分支。实际合入后用 `mark_task_integrating` 核验并进入联调中。要求推送时必须核验远端。合并请求尚未合入、冲突或推送失败时不改状态。
+14. 上线单创建或补充关联需求时，所有新关联需求下的研发、测试等任务由服务端统一完成，保留真实测试结论和阻塞问题。
+
+如果 `get_requirement_document` 返回的 `documentUrl` 是外部钉钉文档链接，而 MergeHub 没有同步文档正文，Friday 只能基于平台内的 `description` 和文档链接制定方案，并需要在回复里说明外部正文未读取。
+
+## 分支与提交规则
+
+- 功能开发分支：`feature_{function_slug}_REQ000001`
+- Bug 修复分支：`hotfix_{function_slug}_REQ000001`
+- `function_slug` 只能包含小写字母、数字和下划线。
+- commit message 必须包含 `REQ000001` 或 `[REQ000001]`。
+
+## 额外产物上传规则
+
+- 产物有更新时，先删除原产物，再上传完整新产物；不能只追加同名记录。
+- 先调用 `get_requirement_task` 获取当前任务的 `artifacts`，结合文件名、类型、项目、环境确认准确旧产物。删除参数 `artifactId` 取旧产物的 `id`，`runId` 取旧产物自身的 `developmentRunId`，不能默认使用最新运行 ID，更不能删除其他任务的同名产物；目标有歧义时先核实。
+- 删除前准备好完整新正文和上传参数，并与已有产物比较；内容及交付信息均无更新时，不删除、不重复上传。没有旧产物时直接上传。
+- 确认有更新后调用 `delete_development_artifact`，仅在删除成功后调用 `record_development_artifact`，将完整新产物上传到当前任务的目标开发运行。
+- 删除失败或结果不明确时停止替换并说明失败，重新读取任务核实后再决定下一步，不能盲目上传、重复删除或改删其他同名产物。删除成功但上传失败时，保留准备好的全文并重新读取任务；只有确认未创建成功才能说明新产物缺失，上传超时应说明结果待核实。核实后仅重试缺失的上传，不再删除原产物。
+- 上传前读取产物文件的完整内容，并保持执行语句、配置键、顺序和必要格式完整。
+- 接入说明、API 文档、部署手册、测试报告、迁移说明等面向人阅读的说明类产物，统一使用完整的 GitHub-Flavored Markdown；`artifactType` 使用 `MARKDOWN` 或语义清晰的 `*_DOC`、`*_GUIDE`，产物名称优先使用 `.md` 后缀，确保 MergeHub 按 Markdown 渲染。
+- SQL、JSON、YAML、XML、properties、CSV 等需要被机器直接应用的产物，继续上传完整原始格式，不要为了统一展示而改写成 Markdown 说明文档；MergeHub 会按原生类型展示。
+- 一个交付包含多个可独立应用的文件时，每个文件单独登记一个产物，并分别上传完整正文。
+- 多个文件必须整体应用时，可以合并登记，但要用清晰的文件标题分隔，并包含每个文件的全部内容。
+- `artifactName`、`externalUrl`、进度摘要、日报摘要和自测中的 `artifactSummary` 都不能替代 `artifactContent`。
+- 禁止用“核心内容如下”、部分行、diff 或 `...` 代替完整产物。
+- `hasChange=false` 且确实没有变更产物时，才可以不传 `artifactContent`。
+- 不上传密钥、token、生产密码或客户敏感值；只对敏感值本身做明确标记的脱敏，其余产物结构仍须完整保留。
+
+## 删除产物接口
+
+`delete_development_artifact` 调用 `DELETE /api/codex/development-runs/{runId}/artifacts/{artifactId}`，不发送请求体。成功返回 HTTP `204` 空响应，MCP 工具正文为 `null`。接口沿用 `requirement:artifact:write` 权限，且仅当前任务负责人可删除；管理员不绕过任务归属校验。产物不存在或不属于指定运行时返回业务错误 `400`，不能当作删除成功。
+
+例如当前任务的旧产物 `id=73`、`developmentRunId=19`，即使最新运行是 `22`，删除也必须使用 `runId=19`：
+
+```json
+{
+  "runId": 19,
+  "artifactId": 73
+}
+```
+
+删除成功后，再调用 `record_development_artifact`，传入当前任务的目标运行 `runId` 和准备好的完整 `artifactContent`。
+
+## 示例
+
+```json
+{
+  "taskId": 12
+}
+```
+
+```json
+{
+  "taskId": 12,
+  "planContent": "实现方案正文",
+  "riskSummary": "涉及订单导出 SQL 和权限菜单配置"
+}
+```
+
+```json
+{
+  "taskId": 12,
+  "requirementNo": "REQ000001",
+  "branchType": "feature",
+  "functionSlug": "order_export",
+  "projectId": 3,
+  "repositoryId": 8,
+  "baseBranch": "master",
+  "codexSessionId": "当前 Friday 会话标识"
+}
+```
+
+[自测及产物参数示例](delivery-guide.md)。通过后，若重新核对确认本次三项均不涉及，提测参数示例如下。
+
+```json
+{
+  "taskId": 12,
+  "developmentRunId": 90,
+  "changes": {"frontend": false, "sql": false, "nacos": false}
+}
+```
