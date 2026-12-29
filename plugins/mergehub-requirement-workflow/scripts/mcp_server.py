@@ -15,13 +15,14 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import browser_login
 import bug_tools
+import idea_tools
 import integration
 import development_delivery as delivery
 import requirement_tools
 import qa_tools
 
 DEFAULT_PLUGIN_NAME = "mergehub-requirement-workflow"
-DEFAULT_PLUGIN_VERSION = "0.8.0"
+DEFAULT_PLUGIN_VERSION = "0.9.0"
 
 
 def load_plugin_manifest():
@@ -1367,6 +1368,7 @@ requirement_tools.register(TOOLS, require_runtime_credentials, validate_manageme
                            CREDENTIAL_FIELDS, editable_payload, REQUIREMENT_FIELDS)
 qa_tools.register(TOOLS, require_runtime_credentials, validate_management_value, request_json, BROWSER_STORE)
 bug_tools.register(TOOLS, require_runtime_credentials, validate_management_value, request_json, BROWSER_STORE)
+idea_tools.register(TOOLS, require_runtime_credentials, validate_management_value, request_json, BROWSER_STORE)
 
 
 def rpc_result(message_id, result):

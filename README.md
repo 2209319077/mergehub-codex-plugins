@@ -10,13 +10,26 @@ https://github.com/2209319077/mergehub-codex-plugins
 
 ## Included Plugins
 
-- `mergehub-requirement-workflow` (0.8.0): Manage requirements and release orders, including publication, members, approvals, linked requirements, code checks and Markdown export. Pull tasks and docs, upload plans, record development runs, submit self-tests, verify integration merges, complete tasks on release linking, and keep daily work records.
+- `mergehub-requirement-workflow` (0.9.0): Explore ideas, verify interactive prototypes, and maintain paired PRDs. Manage requirements and release orders, including publication, members, approvals, linked requirements, code checks and Markdown export. Pull tasks and docs, upload plans, record development runs, submit self-tests, verify integration merges, complete tasks on release linking, and keep daily work records.
 
 See the [management guide](plugins/mergehub-requirement-workflow/skills/requirement-workflow/management-guide.md) for the management and lookup tools. Updates merge provided fields into current server values; arrays replace in full. Existing backend permissions and lifecycle checks apply.
 
 Run verification with `python3 -m unittest discover -s plugins/mergehub-requirement-workflow/tests -v`.
 
 See the [Bug workflow](plugins/mergehub-requirement-workflow/skills/requirement-workflow/bug-guide.md) for reporting, human approval, Git auto-fill, task delivery, and QA verification. Requires MergeHub and StarOps with the Bug module installed.
+
+## 创意中心 0.9.0
+
+升级 MergeHub、StarOps 并执行创意中心迁移，给使用者分配 `idea:use`。在「灵光一现」里选择项目，输入想法。然后在 Codex 中说「拉取我的创意，基于 IDEA000012 的 V2 一起完善」。插件按已确认的分支匹配或克隆云效仓库，使用本机 Git 授权。Codex 在隔离浏览器中点击、断言并检查截图后上传版本。每版单独询问 PRD，提交每次修订前重新验证对应原型。已转需求的版本只能复制为新创意后迭代。详见[创意流程和参数示例](plugins/mergehub-requirement-workflow/skills/requirement-workflow/idea-guide.md)。
+
+交互自测需要 Node.js 20+、Playwright 和 Chrome 或 Chromium。插件优先复用已有 Codex 本地运行环境，也支持系统 Node.js 及本地安装。缺少 Playwright 时可在业务仓库外执行以下命令。已有系统 Chrome 可省略 Chromium 下载。
+
+```bash
+npm install --prefix "$HOME/.mergehub/idea-browser" playwright
+"$HOME/.mergehub/idea-browser/node_modules/.bin/playwright" install chromium
+```
+
+在插件仓库根目录运行 `MERGEHUB_TEST_BROWSER=1 python3 -m unittest discover -s plugins/mergehub-requirement-workflow/tests -v` 可包含真实浏览器自测。单纯查询创意、复制和已有研发工作流不依赖浏览器自测环境。插件仅在本机私有临时目录保存拉取的参考图、文档、原型源码及自测截图，使用结束后可按返回路径清理。
 
 ## 研发交付 0.8.0
 

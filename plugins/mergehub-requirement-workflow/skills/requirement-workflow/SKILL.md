@@ -1,6 +1,6 @@
 ---
 name: requirement-workflow
-description: Use for MergeHub QA (自动测试、测试用例、用例审核、测试截图、测试报告、Bug 回归), or when reporting, analyzing, fixing or verifying MergeHub bugs (Bug 清单、缺陷处理、人工审核), or when creating, prechecking, staffing, publishing, editing or closing MergeHub requirements (产品经理、需求中心、创建需求、需求文档预检、分配前后端与测试、发布需求), managing release orders and approvals, operating requirement tasks from Codex (把任务代码合并到测试分支、合到 dev、联调中、提测), uploading plans, syncing development progress, recording commits or artifacts (研发产物、前端对接文档、SQL 变更、Nacos 配置、测试范围、自测报告), or recording Codex work items for MergeHub daily reports.
+description: Use for MergeHub ideas (创意中心、灵光一现、拉取或复制创意、验证交互原型、配套 PRD 生成和修订), MergeHub QA (自动测试、测试用例、用例审核、测试截图、测试报告、Bug 回归), or when reporting, analyzing, fixing or verifying MergeHub bugs (Bug 清单、缺陷处理、人工审核), or when creating, prechecking, staffing, publishing, editing or closing MergeHub requirements (产品经理、需求中心、创建需求、需求文档预检、分配前后端与测试、发布需求), managing release orders and approvals, operating requirement tasks from Codex (把任务代码合并到测试分支、合到 dev、联调中、提测), uploading plans, syncing development progress, recording commits or artifacts (研发产物、前端对接文档、SQL 变更、Nacos 配置、测试范围、自测报告), or recording Codex work items for MergeHub daily reports.
 ---
 
 # MergeHub Requirement Workflow
@@ -15,6 +15,10 @@ Use the local plugin session for all MergeHub tools. Never ask for a satoken, br
 2. The plugin opens the local browser. Tell the user to verify the site and account, log in with DingTalk or their MergeHub account if needed, and click 确认授权. Only the user can authorize. While pending, call `mergehub_login_status` with `waitSeconds: 20` until connected, cancelled, failed or timed out. Do not launch another browser while pending.
 3. After connected, verify the account and continue the original read. For a write, first verify current server state and original authorization, especially if the account changed. Never replay an uncertain write. On cancellation, stop. On timeout or failure, report the status. HTTP 403 is a permissions issue.
 4. Use `mergehub_login_status` to check the connection and `logout_mergehub` when the user asks to disconnect or switch accounts. Only one browser session is active at a time. Browser login lasts up to seven days.
+
+## 创意中心
+
+用户从 Codex 拉取、探索、复制或完善创意和配套 PRD 时，先读 [idea-guide.md](idea-guide.md)。创意独立于研发任务和正式需求。先确认版本和各仓库分支，只读业务代码。本机真实浏览器交互验证并检查截图后才能上传原型、让用户体验。每版分别询问 PRD 意愿，未经明确同意不生成。新增和修订 PRD 都必须在提交前逐项核对实测原型。已转需求的版本定版，后续复制指定版本为新创意。
 
 ## QA tasks
 
