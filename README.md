@@ -71,10 +71,11 @@ Run this once in a local terminal:
 codex plugin marketplace add 2209319077/mergehub-codex-plugins
 ```
 
-If Codex already has this marketplace and you need the latest plugin metadata:
+If you already have the marketplace, refresh it by its configured name and update the plugin. Restart Codex afterwards.
 
 ```bash
-codex plugin marketplace upgrade 2209319077/mergehub-codex-plugins
+codex plugin marketplace upgrade mergehub
+codex plugin add mergehub-requirement-workflow@mergehub
 ```
 
 ### 2. Install The Plugin
@@ -114,7 +115,7 @@ The browser sends a one-use code to a random port on 127.0.0.1. The plugin excha
 If the plugin is not visible in Codex:
 
 - Make sure the marketplace was added with `codex plugin marketplace add 2209319077/mergehub-codex-plugins`.
-- Run `codex plugin marketplace upgrade 2209319077/mergehub-codex-plugins` after repository updates.
+- Run `codex plugin marketplace upgrade mergehub` after repository updates, then update the plugin as shown above.
 - Restart Codex if the marketplace list does not refresh.
 
 If task listing fails:
