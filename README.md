@@ -10,19 +10,31 @@ https://github.com/2209319077/mergehub-codex-plugins
 
 ## Included Plugins
 
-- `mergehub-requirement-workflow` (0.9.0): Explore ideas, verify interactive prototypes, and maintain paired PRDs. Manage requirements and release orders, including publication, members, approvals, linked requirements, code checks and Markdown export. Pull tasks and docs, upload plans, record development runs, submit self-tests, verify integration merges, complete tasks on release linking, and keep daily work records.
+- `mergehub-requirement-workflow` (0.9.1): Explore ideas, verify interactive prototypes, and maintain paired PRDs. Manage requirements and release orders, including publication, members, approvals, linked requirements, code checks and Markdown export. Pull tasks and docs, upload plans, record development runs, submit self-tests, verify integration merges, complete tasks on release linking, and keep daily work records.
 
 ## Friday 插件
 
-`friday-plugins/mergehub-requirement-workflow` 是从上述 Codex 插件复制改造的 Friday 版本，当前同步至 0.9.0：沿用 `SKILL.md`、全部 92 个 MCP 工具和本地 Python MCP 服务器，新增 Friday 配置文件与安装脚本。创意中心、需求、上线单、QA、Bug、研发交付、联调和每日工作记录在 Friday 中同样可用，面向用户的提示词已改为 Friday，后端 `/api/codex/...` 协议保持不变。安装、配置示例与创意中心说明见 [Friday 插件说明](friday-plugins/mergehub-requirement-workflow/README.md)。
+`friday-plugins/mergehub-requirement-workflow` 是从上述 Codex 插件复制改造的 Friday 版本，当前同步至 0.9.1。沿用 `SKILL.md`、全部 92 个 MCP 工具和本地 Python MCP 服务器，新增 Friday 配置文件与安装脚本。创意中心、需求、上线单、QA、Bug、研发交付、联调和每日工作记录在 Friday 中同样可用，面向用户的提示词已改为 Friday，后端 `/api/codex/...` 协议保持不变。安装、配置示例与创意中心说明见 [Friday 插件说明](friday-plugins/mergehub-requirement-workflow/README.md)。
 
 See the [management guide](plugins/mergehub-requirement-workflow/skills/requirement-workflow/management-guide.md) for the management and lookup tools. Updates merge provided fields into current server values; arrays replace in full. Existing backend permissions and lifecycle checks apply.
 
 Run verification with `python3 -m unittest discover -s plugins/mergehub-requirement-workflow/tests -v`.
 
-Friday 版本在 `friday-plugins/mergehub-requirement-workflow` 目录运行 `python3 -m unittest discover -s tests -v`（101 项测试）；加 `MERGEHUB_TEST_BROWSER=1` 可包含真实浏览器交互自测。
+Friday 版本在 `friday-plugins/mergehub-requirement-workflow` 目录运行 `python3 -m unittest discover -s tests -v`。加 `MERGEHUB_TEST_BROWSER=1` 可包含真实浏览器交互自测。
 
 See the [Bug workflow](plugins/mergehub-requirement-workflow/skills/requirement-workflow/bug-guide.md) for reporting, human approval, Git auto-fill, task delivery, and QA verification. Requires MergeHub and StarOps with the Bug module installed.
+
+## Windows 浏览器授权 0.9.1
+
+在 Windows 上使用原生 Python 运行 0.9.0 插件时，插件无法保存浏览器授权会话。0.9.1 使用 Windows 凭据管理器，凭据仅供本机当前用户使用，按插件数据目录（`MERGEHUB_REQUIREMENT_WORKFLOW_DIR`）隔离。两个客户端共用同一数据目录时也共用会话。断开成功后删除对应凭据。保存失败时不会改用明文文件。
+
+**Windows 复查步骤**
+
+1. 升级插件并重启 Codex 或 Friday，说「请连接 MergeHub」，在同一台电脑的浏览器中核对账号并点击「确认授权」。
+2. 说「查看 MergeHub 连接状态」，确认状态为 `connected`。重启客户端后再次查询，确认账号不变且仍为 `connected`。
+3. 说「断开 MergeHub」，成功后再次查询，确认状态为 `disconnected`。
+
+若授权失败，查看 `mergehub_login_status` 返回的 `errorCode` 和 `message`，区分本地存储失败、网络或证书问题、服务端拒绝和响应异常。反馈时只提供这两个字段，不要发送回调链接或令牌。
 
 ## 创意中心 0.9.0
 
@@ -93,7 +105,7 @@ For a different site, specify the HTTPS origin in the prompt. For split deployme
 
 ### 4. Check or revoke access
 
-Ask “查看 MergeHub 连接状态” or “断开 MergeHub”. The plugin session has the user's current permissions and lasts up to seven days. Web logout is independent. Disconnect before changing accounts. macOS stores the session in Keychain. Other POSIX hosts use a private browser-session.json file with mode 0600 in the workflow directory. Existing environment credentials and legacy worklog configuration are separate and are not removed by disconnect.
+Ask “查看 MergeHub 连接状态” or “断开 MergeHub”. The plugin session has the user's current permissions and lasts up to seven days. Web logout is independent. Disconnect before changing accounts. Windows stores the session in Windows Credential Manager. macOS stores the session in Keychain. Other POSIX hosts use a private browser-session.json file with mode 0600 in the workflow directory. Existing environment credentials and legacy worklog configuration are separate and are not removed by disconnect.
 
 The browser sends a one-use code to a random port on 127.0.0.1. The plugin exchanges it using the original PKCE verifier. Browser consent times out after five minutes. The code expires after 60 seconds. The current backend uses in-process Sa-Token storage, so both requests must reach the same instance. A multi-instance deployment needs shared session storage and atomic single-use code consumption.
 

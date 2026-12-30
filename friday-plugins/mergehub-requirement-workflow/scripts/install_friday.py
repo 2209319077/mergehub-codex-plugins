@@ -169,7 +169,7 @@ def verify_server(manifest):
             env = os.environ.copy()
             env["MERGEHUB_REQUIREMENT_WORKFLOW_DIR"] = scratch
             result = subprocess.run(
-                command, cwd=cwd, input=payload, text=True, capture_output=True, timeout=15, env=env
+                command, cwd=cwd, input=payload, encoding="utf-8", capture_output=True, timeout=15, env=env
             )
     except Exception as exception:
         return False, f"启动失败：{exception}"

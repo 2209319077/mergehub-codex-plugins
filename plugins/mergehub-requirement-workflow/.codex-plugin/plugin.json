@@ -1,6 +1,6 @@
 {
   "name": "mergehub-requirement-workflow",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "description": "Explore MergeHub ideas, test interactive prototypes and revise PRDs. Review test cases, archive QA reports and manage MergeHub bugs with human review, requirements, release orders, task delivery and daily work records.",
   "author": {
     "name": "MergeHub"

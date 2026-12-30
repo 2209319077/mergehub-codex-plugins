@@ -22,7 +22,7 @@ import requirement_tools
 import qa_tools
 
 DEFAULT_PLUGIN_NAME = "mergehub-requirement-workflow"
-DEFAULT_PLUGIN_VERSION = "0.9.0"
+DEFAULT_PLUGIN_VERSION = "0.9.1"
 
 
 def load_plugin_manifest():
@@ -250,9 +250,17 @@ BROWSER_STORE = browser_login.SessionStore(DATA_DIR)
 active_login = None
 
 
+def session_read_failure(exc):
+    return {"status": "failed", "errorCode": "session_read_failed",
+            "message": browser_login.storage_failure(exc, BROWSER_STORE, "读取")}
+
+
 def tool_login_mergehub(arguments):
     global active_login
-    session = BROWSER_STORE.read() or {}
+    try:
+        session = BROWSER_STORE.read() or {}
+    except (OSError, ValueError, RuntimeError) as exc:
+        return session_read_failure(exc)
     api = (arguments.get("apiBaseUrl") or session.get("apiBaseUrl")
            or os.environ.get("MERGEHUB_API_BASE_URL") or "https://merge-hub.rosettalab.top")
     api = browser_login.origin(api)
@@ -275,7 +283,10 @@ def tool_mergehub_login_status(arguments):
         result = active_login.result
         active_login = None
         return result
-    return browser_login.info(BROWSER_STORE.read())
+    try:
+        return browser_login.info(BROWSER_STORE.read())
+    except (OSError, ValueError, RuntimeError) as exc:
+        return session_read_failure(exc)
 
 
 def tool_logout_mergehub(arguments):
@@ -283,7 +294,14 @@ def tool_logout_mergehub(arguments):
     if active_login and not active_login.done.is_set():
         raise ValueError("请先在浏览器取消正在进行的授权。")
     active_login = None
-    session = BROWSER_STORE.read()
+    damaged = False
+    try:
+        session = BROWSER_STORE.read()
+    except browser_login.InvalidSession:
+        # Explicit logout can clean up damaged data, but cannot revoke an unreadable token.
+        session, damaged = None, True
+    except (OSError, ValueError, RuntimeError) as exc:
+        return session_read_failure(exc)
     if session:
         api = browser_login.origin(session["apiBaseUrl"])
         try:
@@ -291,7 +309,15 @@ def tool_logout_mergehub(arguments):
         except urllib.error.HTTPError as exc:
             if exc.code != 401:
                 raise
-        BROWSER_STORE.clear()
+    if session or damaged:
+        try:
+            BROWSER_STORE.clear()
+        except (OSError, ValueError, RuntimeError) as exc:
+            note = "本机会话已损坏。" if damaged else "服务端会话已失效。"
+            return {"status": "failed", "errorCode": "session_clear_failed",
+                    "message": note + browser_login.storage_failure(exc, BROWSER_STORE, "删除")}
+    if damaged:
+        return {"status": "disconnected", "message": "已清除损坏的本机会话，无法确认服务端会话是否已撤销。"}
     return {"status": "disconnected"}
 
 
@@ -895,7 +921,7 @@ TOOLS = {
         }},
     },
     "mergehub_login_status": {
-        "description": "Read local connection status and account without exposing credentials. Wait up to 20 seconds for browser consent.",
+        "description": "Read local connection status and account without exposing credentials. Wait up to 20 seconds for browser consent. On failure, report errorCode and message.",
         "handler": tool_mergehub_login_status,
         "schema": {"type": "object", "additionalProperties": False, "properties": {
             "waitSeconds": {"type": "integer", "minimum": 0, "maximum": 20},
@@ -1423,6 +1449,10 @@ def handle_request(message):
 
 
 def main():
+    # MCP uses UTF-8 even when the Windows pipe defaults to a local code page.
+    if sys.platform == "win32":
+        sys.stdin.reconfigure(encoding="utf-8")
+        sys.stdout.reconfigure(encoding="utf-8")
     ensure_storage()
     for line in sys.stdin:
         if not line.strip():

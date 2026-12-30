@@ -1,6 +1,6 @@
 # MergeHub Requirement Workflow（Friday 插件）
 
-从 Codex 插件 `mergehub-requirement-workflow` 0.9.0 复制改造而来，保留原有 MCP 工具、技能说明、业务逻辑和测试，适配 Friday 的扩展方式。当前同步至 0.9.0：在原有需求、上线单、QA、Bug、研发交付、联调与工作记录能力之上，新增创意中心（拉取/复制创意、版本与仓库基线确认、隔离浏览器交互验证、配套 PRD 生成与修订）。
+从 Codex 插件 `mergehub-requirement-workflow` 0.9.0 复制改造而来，保留原有 MCP 工具、技能说明、业务逻辑和测试，适配 Friday 的扩展方式。当前同步至 0.9.1，支持 Windows 浏览器授权。
 
 ## 与 Codex 插件的差异
 
@@ -12,6 +12,18 @@
 - 提示词和浏览器授权页中的 Codex 文案已改为 Friday；后端接口路径 `/api/codex/...`、字段 `codexSessionId` 等协议保持不变。
 - 本地数据目录默认仍为 `~/.mergehub/requirement-workflow`，可与原 Codex 插件共用已有连接和记录。
 - 创意中心的提示词、技能指南和工具说明中的 Codex 文案已改为 Friday；`idea_checks.py` 优先复用本机已有的 Codex 运行时 Node.js（自带 Playwright），找不到时回退到系统 `node`，两种方式都从 `~/.mergehub/idea-browser/node_modules` 加载本地安装的 Playwright。
+
+## Windows 浏览器授权（0.9.1）
+
+在 Windows 上使用原生 Python 运行 0.9.0 插件时，插件无法保存浏览器授权会话。0.9.1 使用 Windows 凭据管理器，凭据仅供本机当前用户使用，按插件数据目录（`MERGEHUB_REQUIREMENT_WORKFLOW_DIR`）隔离。两个客户端共用同一数据目录时也共用会话。断开成功后删除对应凭据。保存失败时不会改用明文文件。
+
+**Windows 复查步骤**
+
+1. 升级插件并重启 Friday，说「请连接 MergeHub」，在同一台电脑的浏览器中核对账号并点击「确认授权」。
+2. 说「查看 MergeHub 连接状态」，确认状态为 `connected`。重启 Friday 后再次查询，确认账号不变且仍为 `connected`。
+3. 说「断开 MergeHub」，成功后再次查询，确认状态为 `disconnected`。
+
+若授权失败，查看 `mergehub_login_status` 返回的 `errorCode` 和 `message`，区分本地存储失败、网络或证书问题、服务端拒绝和响应异常。反馈时只提供这两个字段，不要发送回调链接或令牌。
 
 ## 创意中心（0.9.0）
 
@@ -93,4 +105,4 @@ Friday 会自动重载配置；如果当前会话还没出现工具，新建会�
 python3 -m unittest discover -s tests -v
 ```
 
-当前全部 101 项测试通过（含 Friday 安装脚本测试与创意中心测试）。运行 `MERGEHUB_TEST_BROWSER=1 python3 -m unittest discover -s tests -v` 可额外包含真实浏览器交互自测。MCP 自检可列出 92 个工具。
+测试覆盖 Friday 安装脚本与创意中心。运行 `MERGEHUB_TEST_BROWSER=1 python3 -m unittest discover -s tests -v` 可额外包含真实浏览器交互自测。MCP 自检可列出 92 个工具。

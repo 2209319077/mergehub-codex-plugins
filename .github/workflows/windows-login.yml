@@ -1,0 +1,35 @@
+name: Windows browser login
+
+on:
+  push:
+    paths:
+      - '.github/workflows/windows-login.yml'
+      - '**/scripts/browser_login.py'
+      - '**/scripts/mcp_server.py'
+      - '**/scripts/windows_credentials.py'
+      - '**/tests/test_browser_login.py'
+      - '**/tests/test_windows_credentials.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  login:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        plugin: [plugins, friday-plugins]
+    defaults:
+      run:
+        working-directory: ${{ matrix.plugin }}/mergehub-requirement-workflow
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Windows Credential Manager
+        run: python -B -m unittest discover -s tests -p test_windows_credentials.py -v
+      - name: Browser callback, session reuse and logout
+        run: python -B -m unittest discover -s tests -p test_browser_login.py -v
